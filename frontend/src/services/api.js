@@ -5,6 +5,12 @@
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
+let token = null
+let mode = 'simulation'
+export function setSession(value) { token = value }
+export function setMode(value) { mode = value }
+export function getMode() { return mode }
+
 class ApiError extends Error {
   constructor(message, status, data) {
     super(message)
@@ -17,12 +23,16 @@ class ApiError extends Error {
 async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`
   
+  const requestToken = token
   const config = {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      'X-Sentinel-Mode': mode,
+      ...(requestToken ? { Authorization: 'Bearer ' + requestToken } : {}),
       ...options.headers,
     },
-    ...options,
+    signal: options.signal || AbortSignal.timeout(30000),
   }
 
   if (config.body && typeof config.body === 'object') {
@@ -34,8 +44,9 @@ async function request(endpoint, options = {}) {
     
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}))
+      if (response.status === 401 && requestToken && requestToken === token) window.dispatchEvent(new Event('sentinel-session-expired'))
       throw new ApiError(
-        errorData.detail || `HTTP error! status: ${response.status}`,
+        (typeof errorData.detail === 'string' ? errorData.detail : null) || `HTTP error! status: ${response.status}`,
         response.status,
         errorData
       )
@@ -61,7 +72,40 @@ async function request(endpoint, options = {}) {
 }
 
 // API Methods
+export async function streamEvents(activeMode, signal, onSnapshot) {
+  const response = await fetch(API_BASE_URL + '/stream', {
+    headers: { Authorization: 'Bearer ' + token, 'X-Sentinel-Mode': activeMode },
+    signal,
+  })
+  if (response.status === 401) { window.dispatchEvent(new Event('sentinel-session-expired')); return }
+  if (!response.ok || !response.body) throw new Error('Event stream unavailable')
+  const reader = response.body.getReader(), decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const frames = buffer.split('\n\n')
+      buffer = frames.pop()
+      for (const frame of frames) {
+        if (frame.startsWith('data: ')) onSnapshot(JSON.parse(frame.slice(6)))
+      }
+    }
+  } finally { reader.releaseLock() }
+}
+
 export const api = {
+  login: (username, password) => request('/auth/login', { method: 'POST', body: {username, password} }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+  generate: (count=12) => request('/simulation/generate', {method:'POST',body:{count}}),
+  resetSimulation: () => request('/simulation/reset', {method:'POST'}),
+  importLocal: () => request('/events/import-local', {method:'POST'}),
+  sensors: () => request('/sensors'),
+  enrollSensor: (data) => request('/sensors', {method:'POST',body:data}),
+  revokeSensor: (id) => request('/sensors/' + encodeURIComponent(id) + '/revoke', {method:'POST'}),
+  getEvents: () => request('/events'),
+  getAudit: () => request('/audit'),
   // Health & Status
   healthCheck: () => request('/health'),
   getSystemStatus: () => request('/system-status'),
