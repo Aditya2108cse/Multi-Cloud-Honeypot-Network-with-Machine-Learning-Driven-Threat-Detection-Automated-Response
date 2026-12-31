@@ -38,6 +38,9 @@ SCHEMA = (
         created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
         reviewed_by TEXT, UNIQUE(mode,source_ip,id))""",
     """CREATE INDEX IF NOT EXISTS incidents_mode_time ON incidents(mode,created_at)""",
+    """CREATE TABLE IF NOT EXISTS review_exceptions (
+        id TEXT PRIMARY KEY, mode TEXT NOT NULL, network TEXT NOT NULL, note TEXT NOT NULL,
+        created_by TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(mode,network))""",
     """CREATE TABLE IF NOT EXISTS audit (
         id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, mode TEXT NOT NULL,
         recorded_at TEXT NOT NULL, detail TEXT NOT NULL)""",
@@ -85,6 +88,7 @@ def db():
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (1,))
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (2,))
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (3,))
+                conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (4,))
                 raw.commit()
                 _initialized.add(key)
         yield conn

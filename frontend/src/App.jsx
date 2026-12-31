@@ -45,9 +45,9 @@ function App() {
             <Route path="blocked-ips" element={<BlockedIPs />} />
             <Route path="geo-map" element={<GeoMap />} />
             <Route path="reports" element={<Reports />} />
-            <Route path="whitelist" element={<Whitelist />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="system-logs" element={<SystemLogs />} />
+            <Route path="whitelist" element={<Whitelist user={user} />} />
+            <Route path="settings" element={<Settings user={user} />} />
+            <Route path="system-logs" element={<SystemLogs user={user} />} />
             <Route path="sensors" element={user.role === "admin" ? <Sensors /> : <p>Administrator access required.</p>} />
           </Route>
         </Routes></Suspense>

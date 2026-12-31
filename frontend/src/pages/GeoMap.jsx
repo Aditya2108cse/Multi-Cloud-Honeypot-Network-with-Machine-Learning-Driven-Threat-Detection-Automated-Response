@@ -1,27 +1,34 @@
-import { useState } from 'react'
-import { Globe, RefreshCw, ExternalLink } from 'lucide-react'
-import { useApiData } from '../hooks/useApi'
+import {useState} from 'react'
+import {Globe,ExternalLink,RefreshCw,Plus,Minus,RotateCcw} from 'lucide-react'
+import world from '../assets/world-land.svg'
+import {useApiData} from '../hooks/useApi'
 import api from '../services/api'
+import {Heading,Chip,Empty,timeText} from '../components/Operations'
 
-const regions = ['North America','Europe','Asia','South America','Africa','Oceania']
+const project=(lat,lon)=>[(lon+180)*2.5,(90-lat)*2.5]
+function WorldMap({cases,selected,onSelect}){
+ const [zoom,setZoom]=useState(1)
+ const [center,setCenter]=useState([450,225])
+ const w=900/zoom,h=450/zoom
+ const x=Math.max(0,Math.min(900-w,center[0]-w/2)),y=Math.max(0,Math.min(450-h,center[1]-h/2))
+ const groups=[]
+ // Cluster nearby affected locations at the current zoom, so every record stays reachable.
+ for(const c of cases){const p=project(c.lat,c.lon);const cluster=groups.find(g=>Math.hypot(g.x-p[0],g.y-p[1])<18/zoom);if(cluster)cluster.cases.push(c);else groups.push({x:p[0],y:p[1],cases:[c]})}
+ const selectGroup=(g)=>{const next=g.cases[(g.cases.findIndex(c=>c.id===selected?.id)+1)%g.cases.length];onSelect(next.id);setCenter([g.x,g.y])}
+ return <div className="space-y-2"><div className="soc-map"><svg viewBox={x+' '+y+' '+w+' '+h} role="img" aria-label="World map of approximate affected locations"><image href={world} width="900" height="450"/>{groups.map(g=><g role="button" tabIndex={0} className="soc-map-marker" key={g.cases[0].id} aria-label={g.cases.map(c=>c.victim).join(', ')+'; select or cycle'} onClick={()=>selectGroup(g)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectGroup(g)}}}><circle cx={g.x} cy={g.y} r={13/zoom} fill="#147c72" opacity=".22"/><circle cx={g.x} cy={g.y} r={8/zoom} fill={g.cases.some(c=>c.id===selected?.id)?'#e48b35':'#147c72'} stroke="#fff" strokeWidth={2/zoom}/>{g.cases.length>1&&<text x={g.x} y={g.y+3/zoom} fontSize={9/zoom} fill="white" textAnchor="middle" pointerEvents="none">{g.cases.length}</text>}</g>)}</svg></div><div className="soc-map-toolbar"><button className="btn-secondary" aria-label="Zoom in" disabled={zoom>=4} onClick={()=>setZoom(Math.min(4,zoom*1.5))}><Plus size={16}/></button><button className="btn-secondary" aria-label="Zoom out" disabled={zoom===1} onClick={()=>setZoom(Math.max(1,zoom/1.5))}><Minus size={16}/></button><button className="btn-secondary" onClick={()=>{setZoom(1);setCenter([450,225])}}><RotateCcw size={16}/></button><span className="muted">Made with Natural Earth · approximate affected locations</span></div></div>
+}
 export default function GeoMap(){
-  const {data,loading,error,refetch}=useApiData(()=>api.getIntelligence(),[])
-  const [region,setRegion]=useState('All')
-  const [query,setQuery]=useState('')
-  const [tab,setTab]=useState('history')
-  const cases=data?.historical_cases||[]
-  const feed=data?.kev
-  const visible=cases.filter(c=>(region==='All'||c.region===region)&&[c.victim,c.type,c.year].join(' ').toLowerCase().includes(query.toLowerCase()))
-  return <section className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-bold flex items-center gap-2"><Globe/> Global threat intelligence</h1><p className="text-dark-500">Documented incidents and public vulnerability intelligence. Not a live attack tracker.</p></div><button className="btn-secondary flex gap-2" onClick={refetch}><RefreshCw size={16}/> Refresh cached data</button></header>
-    <div className="flex flex-wrap gap-2"><button className={tab==='history'?'btn-primary':'btn-secondary'} onClick={()=>{setTab('history');setQuery('')}}>Historical incidents</button><button className={tab==='feed'?'btn-primary':'btn-secondary'} onClick={()=>{setTab('feed');setQuery('')}}>Known exploited vulnerabilities</button></div>
-    <label className="block">Search <input value={query} onChange={e=>setQuery(e.target.value)} className="border rounded-lg p-2 ml-2" placeholder="Search cases or CVEs"/></label>
-    {loading&&<p role="status">Loading intelligence…</p>}{error&&<p role="alert">{error}</p>}
-    {!loading&&!error&&tab==='history'&&<>
-      <div className="glass-card p-5"><h2 className="font-semibold">Affected regions · schematic</h2><p className="text-sm text-dark-500">Counts in the curated dataset, not global totals. Locations indicate affected regions, not attacker origins.</p><div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4"><button onClick={()=>setRegion('All')} aria-pressed={region==='All'} className="btn-secondary">All · {cases.length}</button>{regions.map(r=><button key={r} onClick={()=>setRegion(r)} aria-pressed={region===r} className={region===r?'btn-primary':'btn-secondary'}>{r} · {cases.filter(c=>c.region===r).length}</button>)}</div></div>
-      {!visible.length&&<p>No curated cases for this selection.</p>}
-      <div className="grid lg:grid-cols-2 gap-4">{visible.map(c=><article key={c.id} className="glass-card p-5 space-y-2"><p className="text-sm text-dark-500">{c.year} · {c.region} · {c.type}</p><h2 className="text-xl font-bold">{c.victim}</h2><p>{c.impact}</p><p><strong>Attribution:</strong> {c.origin}</p><h3 className="font-semibold">Prevention</h3><ul className="list-disc pl-5">{c.prevention.map(x=><li key={x}>{x}</li>)}</ul><a className="text-primary-700 inline-flex gap-2" href={c.source} target="_blank" rel="noreferrer">Primary source <ExternalLink size={16}/></a></article>)}</div>
-    </>}
-    {!loading&&!error&&tab==='feed'&&feed&&<><div className="glass-card p-4"><strong>CISA KEV · {feed.status}</strong><p>{feed.retrieved_at ? 'Retrieved '+new Date(feed.retrieved_at).toLocaleString()+' · '+feed.count+' catalog records':'No validated local cache. Operator can run the documented feed refresh command.'}</p><p>Vulnerabilities known to be exploited; not live incidents. Showing up to 100 newest entries.</p></div>{feed.entries.filter(x=>[x.cveID,x.vendorProject,x.product].join(' ').toLowerCase().includes(query.toLowerCase())).map(x=><article className="glass-card p-4" key={x.cveID}><h2 className="font-semibold">{x.cveID} · {x.vendorProject} {x.product}</h2><p>{x.vulnerabilityName}</p><p>Added {x.dateAdded} · Ransomware use: {x.knownRansomwareCampaignUse||'Unknown'}</p><p className="mt-2">{x.requiredAction}</p></article>)}<a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noreferrer">Open official catalog</a></>}
-  </section>
+ const {data,loading,error,refetch}=useApiData(()=>api.getIntelligence(),[])
+ const [region,setRegion]=useState('all'),[query,setQuery]=useState(''),[year,setYear]=useState('all'),[type,setType]=useState('all'),[tab,setTab]=useState('history'),[active,setActive]=useState('')
+ const cases=data?.historical_cases||[],feed=data?.kev
+ const visible=cases.filter(c=>(region==='all'||c.region===region)&&(year==='all'||String(c.year)===year)&&(type==='all'||c.type===type)&&[c.victim,c.location,c.sector,c.type,c.year].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.year-a.year)
+ const selected=visible.find(c=>c.id===active)||visible[0]
+ return <section className="soc-page"><Heading title="Global threat intelligence" description="Documented historical incidents with source links, affected locations and defensive lessons."><button className="btn-secondary flex items-center gap-2" onClick={refetch}><RefreshCw size={16}/> Refresh cache</button></Heading>
+ <div className="flex flex-wrap gap-2"><button className={tab==='history'?'btn-primary':'btn-secondary'} onClick={()=>{setTab('history');setQuery('')}}>Incident atlas · {cases.length}</button><button className={tab==='feed'?'btn-primary':'btn-secondary'} onClick={()=>{setTab('feed');setQuery('')}}>CISA KEV catalog</button></div>
+ {loading&&!data&&<p>Loading intelligence…</p>}{error&&<p role="alert">{error}</p>}
+ {tab==='history'&&<><div className="glass-card soc-card"><div className="soc-filter"><input aria-label="Search incidents" placeholder="Search incident, sector or location" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Region" value={region} onChange={e=>setRegion(e.target.value)}><option value="all">All regions</option>{[...new Set(cases.map(c=>c.region))].map(x=><option key={x}>{x}</option>)}</select><select aria-label="Year" value={year} onChange={e=>setYear(e.target.value)}><option value="all">All years</option>{[...new Set(cases.map(c=>c.year))].sort((a,b)=>b-a).map(x=><option key={x}>{x}</option>)}</select><select aria-label="Threat type" value={type} onChange={e=>setType(e.target.value)}><option value="all">All threat types</option>{[...new Set(cases.map(c=>c.type))].map(x=><option key={x}>{x}</option>)}</select></div><p className="muted">{visible.length} curated incidents · {new Set(visible.map(c=>c.region)).size} affected regions · not a live attack count</p><div className="soc-columns"><WorldMap cases={visible} selected={selected} onSelect={setActive}/><div className="soc-case-list">{visible.map(c=><button className="soc-case-button" key={c.id} aria-pressed={selected?.id===c.id} onClick={()=>setActive(c.id)}><strong>{c.victim}</strong><small>{c.year} · {c.location} · {c.type}</small></button>)}</div></div></div>
+ {selected?<article className="glass-card soc-card"><div className="soc-heading"><div><p className="muted">{selected.year} · {selected.location} · {selected.sector}</p><h2>{selected.victim}</h2></div><Chip value={selected.type}/></div><div className="soc-columns"><div className="soc-map-detail"><h3>Documented impact</h3><p>{selected.impact}</p><h3>Attribution and origin</h3><p className="muted">{selected.origin}</p></div><div className="soc-map-detail"><h3>Recommended safeguards</h3><ul className="list-disc pl-5 grid gap-2">{selected.prevention.map(x=><li key={x}>{x}</li>)}</ul><a href={selected.source} target="_blank" rel="noreferrer" className="text-primary-700 inline-flex items-center gap-1">Read primary source <ExternalLink size={15}/></a></div></div><p className="muted">The marker is a geographic anchor for the affected region, not the exact attack location or attacker origin.</p></article>:!loading&&<Empty>No incidents match your selection.</Empty>}
+ </>}
+ {tab==='feed'&&feed&&<><div className="glass-card soc-card"><div className="flex justify-between flex-wrap gap-2"><h2>Known exploited vulnerabilities</h2><Chip value={feed.status}/></div><p className="muted">{feed.retrieved_at?'Retrieved '+timeText(feed.retrieved_at)+' · '+feed.count+' records':'No validated CISA cache. Run python -m backend.refresh_intelligence from the project folder.'}</p><input aria-label="Search CVE" className="input-field" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search CVE, vendor or product"/><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noreferrer" className="text-primary-700">Official CISA KEV catalog ↗</a></div>{feed.entries.filter(x=>[x.cveID,x.product,x.vendorProject].join(' ').toLowerCase().includes(query.toLowerCase())).map(x=><article key={x.cveID} className="glass-card soc-card"><h2>{x.cveID} · {x.vendorProject} {x.product}</h2><p>{x.vulnerabilityName}</p><p className="muted">Added {x.dateAdded} · Ransomware use: {x.knownRansomwareCampaignUse||'Unknown'}</p><p>{x.requiredAction}</p></article>)}</>}
+ </section>
 }

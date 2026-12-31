@@ -25,7 +25,9 @@ with tempfile.TemporaryDirectory() as temp:
         token=json.loads(req("/api/auth/login",{"username":"smoke_admin","password":"test-only-password"}))["access_token"]
         assert json.loads(req("/api/simulation/generate",{"count":100},token))["inserted"]==100
         assert json.loads(req("/api/detections",token=token))["total_findings"]>0
-        assert len(json.loads(req("/api/intelligence",token=token))["historical_cases"])==3
+        assert json.loads(req("/api/overview",token=token))["events"]==100
+        assert len(json.loads(req("/api/report-data",token=token))["events"])==100
+        assert len(json.loads(req("/api/intelligence",token=token))["historical_cases"])==13
         assert json.loads(req("/api/incidents",token=token))==[]
         print("PASS production HTTP smoke: SPA deep link, favicon, compiled assets, login, 100 persisted demo events, detections, intelligence, incident list.")
     finally:proc.terminate();proc.wait(timeout=10)
