@@ -29,6 +29,12 @@ SCHEMA = (
         UNIQUE(mode,sensor_id,source_event_id))""",
     """CREATE INDEX IF NOT EXISTS events_mode_time ON events(mode, observed_at)""",
     """CREATE INDEX IF NOT EXISTS events_mode_received ON events(mode, received_at)""",
+    """CREATE TABLE IF NOT EXISTS incidents (
+        id TEXT PRIMARY KEY, mode TEXT NOT NULL, source_ip TEXT NOT NULL,
+        severity TEXT NOT NULL, evidence TEXT NOT NULL, status TEXT NOT NULL,
+        created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        reviewed_by TEXT, UNIQUE(mode,source_ip,id))""",
+    """CREATE INDEX IF NOT EXISTS incidents_mode_time ON incidents(mode,created_at)""",
     """CREATE TABLE IF NOT EXISTS audit (
         id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, mode TEXT NOT NULL,
         recorded_at TEXT NOT NULL, detail TEXT NOT NULL)""",
@@ -74,6 +80,7 @@ def db():
                 for sql in SCHEMA:
                     conn.execute(sql)
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (1,))
+                conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (2,))
                 raw.commit()
                 _initialized.add(key)
         yield conn

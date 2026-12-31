@@ -78,6 +78,7 @@ const Layout = ({user, onLogout}) => {
 
   const navItems = [
     { path: '/', label: 'Dashboard', icon: Home },
+    { path: '/incidents', label: 'Incident Review', icon: ShieldCheck },
     { path: '/detections', label: 'Detections', icon: Zap },
     { path: '/alerts', label: 'Alerts', icon: AlertTriangle },
     { path: '/correlated-threats', label: 'Correlated Threats', icon: GitBranch },
