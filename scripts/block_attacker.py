@@ -18,6 +18,7 @@ supports Azure service-principal login via AZURE_CLIENT_ID / AZURE_CLIENT_SECRET
 from __future__ import annotations
 
 import os
+import ipaddress
 import sys
 from pathlib import Path
 
@@ -65,6 +66,11 @@ def azure_ensure_and_append(az_bin: str, ip: str, dry_run: bool) -> None:
     nsg = os.environ.get("AZURE_NSG", "")
     new_prefix = f"{ip}/32"
 
+    # A dry run must never create rules, update rules, or perform login.
+    if dry_run:
+        log.info(f"[Azure] (dry-run) Would ensure {AZURE_RULE_NAME} includes {new_prefix}")
+        return
+
     azure_login_if_needed(az_bin)
 
     existing = azure_existing_prefixes(az_bin, rg, nsg, AZURE_RULE_NAME)
@@ -104,10 +110,6 @@ def azure_ensure_and_append(az_bin: str, ip: str, dry_run: bool) -> None:
 
     merged = sorted(set(existing) | {new_prefix})
     if not merged:
-        return
-
-    if dry_run:
-        log.info(f"[Azure] (dry-run) Would update {AZURE_RULE_NAME} to: {' '.join(merged)}")
         return
 
     proc = run([
@@ -218,7 +220,10 @@ def main() -> int:
         parts = raw_line.split("\t")
         ip = parts[0].strip()
         cloud = parts[1].strip() if len(parts) > 1 else ""
-        if not ip:
+        try:
+            ip = str(ipaddress.IPv4Address(ip))
+        except ValueError:
+            log.warning("Skipping invalid IPv4 address in export")
             continue
         log.info(f"Processing {ip} (seen_in={cloud})")
 
@@ -235,3 +240,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

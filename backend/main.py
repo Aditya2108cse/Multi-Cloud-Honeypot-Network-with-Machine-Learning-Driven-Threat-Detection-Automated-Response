@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
 import subprocess
+import ipaddress
+import re
 import json
 import os
 from pathlib import Path
@@ -95,8 +97,12 @@ def read_export_file() -> List[dict]:
                 if line:
                     parts = line.split('\t')
                     if len(parts) >= 2:
+                        try:
+                            ip = str(ipaddress.IPv4Address(parts[0].strip()))
+                        except ValueError:
+                            continue
                         threats.append({
-                            "ip": parts[0].strip(),
+                            "ip": ip,
                             "cloud": parts[1].strip(),
                             "timestamp": datetime.now().isoformat(),
                             "event_count": 3  # Default threshold
@@ -126,18 +132,23 @@ def read_opencanary_logs(limit: int = 100) -> List[dict]:
 
 def get_block_status(ip: str) -> dict:
     """Check block status for an IP across all clouds."""
-    result = run_script("multicloud_block_status.py", [ip])
-    output = result.stdout.strip()
-    
     status = {"ip": ip, "aws": "UNKNOWN", "azure": "UNKNOWN", "gcp": "UNKNOWN"}
-    for line in output.split('\n'):
-        if line.startswith("AWS:"):
-            status["aws"] = "BLOCKED" if "BLOCKED" in line else "NOT_BLOCKED"
-        elif line.startswith("Azure:"):
-            status["azure"] = "BLOCKED" if "BLOCKED" in line else "NOT_BLOCKED"
-        elif line.startswith("GCP:"):
-            status["gcp"] = "BLOCKED" if "BLOCKED" in line else "NOT_BLOCKED"
+    try:
+        ipaddress.IPv4Address(ip)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="A valid IPv4 address is required")
+
+    result = run_script("multicloud_block_status.py", [ip])
+    if result.returncode != 0:
+        return status
+
+    providers = {"AWS": "aws", "Azure": "azure", "GCP": "gcp"}
+    for line in (result.stdout or "").splitlines():
+        match = re.match(r"^(AWS|Azure|GCP):\s+(\S+)\s+(NOT BLOCKED|BLOCKED|UNKNOWN)(?:\s|$)", line)
+        if match and match.group(2) == f"{ip}/32":
+            status[providers[match.group(1)]] = match.group(3).replace(" ", "_")
     return status
+
 
 # API Endpoints
 
