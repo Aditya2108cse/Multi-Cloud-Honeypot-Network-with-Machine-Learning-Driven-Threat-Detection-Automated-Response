@@ -13,8 +13,8 @@ export default function Login({ onLogin }) {
     catch (err) { setError(err.message) }
     finally { setBusy(false) }
   }
-  return <main className="min-h-screen flex items-center justify-center p-6 bg-beige-50">
-    <section className="glass-card p-8 max-w-md w-full space-y-6">
+  return <main className="sentinel-login min-h-screen flex items-center justify-center p-4 sm:p-6">
+    <section className="glass-card p-6 sm:p-8 max-w-md w-full space-y-6">
       <div className="flex items-center gap-3">
         <ShieldCheck className="w-10 h-10 text-primary-600" />
         <div><h1 className="text-2xl font-bold text-dark-900">SafeNet Sentinel</h1><p className="text-dark-500">Security operations sign in</p></div>

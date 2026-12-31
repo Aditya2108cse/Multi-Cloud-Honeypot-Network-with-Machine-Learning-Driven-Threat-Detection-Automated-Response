@@ -85,12 +85,12 @@ const Dashboard = () => {
       >
         <div>
           <h1 className="text-3xl lg:text-4xl font-bold text-dark-900">Security overview</h1>
-          <p className="text-dark-500 mt-1 text-lg">Observed log and export data. Dashes indicate unavailable or unverified metrics.</p>
+          <p className="text-dark-500 mt-1 text-lg">Workspace telemetry and security indicators. Dashes indicate unverified metrics.</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-primary-50 rounded-lg border border-primary-100">
             <Zap className="w-4 h-4 text-primary-600" />
-            <span className="text-sm font-medium text-primary-700">Observed event data (not a live stream)</span>
+            <span className="text-sm font-medium text-primary-700">Stored event observations</span>
           </div>
         </div>
       </motion.div>
@@ -104,7 +104,7 @@ const Dashboard = () => {
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6"
       >
         <StatCard
-          title="Total Alerts"
+          title="Observed Events"
           value={displayKpi.total_alerts?.toLocaleString() ?? '—'}
           icon={AlertTriangle}
           iconColor="text-red-600"

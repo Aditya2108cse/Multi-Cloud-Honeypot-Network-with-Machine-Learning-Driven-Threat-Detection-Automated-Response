@@ -1,0 +1,2 @@
+# Phase 5 — Responsive operations interface
+Warm neutral content surfaces, deep pine navigation, teal action/status accents, reduced-motion CSS, keyboard focus, responsive menu, page search, light/dark themes and a refined workspace toolbar. Existing routes are preserved. Historical intelligence and detections are first-class navigation items. This is a responsive web application, not a native mobile package. Browser/production visual verification remains necessary; syntax/no-undefined checks are the local validation.
