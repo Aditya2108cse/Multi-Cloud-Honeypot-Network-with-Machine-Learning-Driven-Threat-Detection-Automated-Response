@@ -95,7 +95,23 @@ operator = require_roles("admin", "analyst")
 
 
 def rate_limit(request: Request, username: str):
-    """Bounded, process-local login throttling for single-worker development."""
+    """Use shared database counters on hosted functions; keep local development throttling."""
+    if os.environ.get("VERCEL") and os.environ.get("SENTINEL_DATABASE_URL"):
+        window = int(time.time()) // 60 * 60
+        # Vercel supplies the client IP header; fall back to the ASGI peer.
+        peer = request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+        keys = (digest("peer:"+peer), digest("user:"+username.lower()))
+        with db() as c:
+            c.execute("DELETE FROM login_limits WHERE window_start < ?", (window-120,))
+            counts = []
+            for key in sorted(keys):
+                row = c.execute("""INSERT INTO login_limits(scope,window_start,attempts) VALUES(?,?,1)
+                   ON CONFLICT(scope,window_start) DO UPDATE SET attempts=login_limits.attempts+1
+                   RETURNING attempts""", (key,window)).fetchone()
+                counts.append(row["attempts"])
+        if max(counts)>=11:
+            raise HTTPException(429,"Too many login attempts; retry shortly")
+        return
     now = time.monotonic()
     peer = request.client.host if request.client else "unknown"
     with _rate_lock:

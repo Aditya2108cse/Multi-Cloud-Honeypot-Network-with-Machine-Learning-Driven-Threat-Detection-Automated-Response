@@ -80,7 +80,7 @@ const Layout = ({user, onLogout}) => {
           }
         })
       } catch { if (!controller.signal.aborted) setStreamStatus('Reconnecting') }
-      if (!controller.signal.aborted) timer = setTimeout(connect, 2000)
+      if (!controller.signal.aborted) timer = setTimeout(connect, import.meta.env.VITE_HOSTED === '1' ? 15000 : 2000)
     }
     setStreamStatus('Connecting');connect()
     return ()=>{controller.abort();clearTimeout(timer)}

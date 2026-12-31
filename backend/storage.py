@@ -14,6 +14,9 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS users (
         username TEXT PRIMARY KEY, password_hash TEXT NOT NULL,
         role TEXT NOT NULL CHECK(role IN ('admin','analyst','viewer')))""",
+    """CREATE TABLE IF NOT EXISTS login_limits (
+        scope TEXT NOT NULL, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL,
+        PRIMARY KEY(scope,window_start))""",
     """CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
         expires INTEGER NOT NULL)""",
@@ -69,6 +72,8 @@ def db():
         raw = psycopg.connect(dsn, row_factory=dict_row, connect_timeout=5)
         key = ("postgresql", dsn)
     else:
+        if os.environ.get("VERCEL"):
+            raise RuntimeError("Hosted deployment requires SENTINEL_DATABASE_URL")
         path = Path(os.environ.get("SENTINEL_DB_PATH", str(DEFAULT_DB))).expanduser().resolve()
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Create private database file without changing an existing file's permissions.
@@ -83,12 +88,15 @@ def db():
     try:
         with _init_lock:
             if key not in _initialized:
+                if conn.postgres:
+                    conn.execute("SELECT pg_advisory_xact_lock(14273085)")
                 for sql in SCHEMA:
                     conn.execute(sql)
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (1,))
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (2,))
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (3,))
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (4,))
+                conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (5,))
                 raw.commit()
                 _initialized.add(key)
         yield conn

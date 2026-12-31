@@ -73,7 +73,7 @@ async function request(endpoint, options = {}) {
 
 // API Methods
 export async function streamEvents(activeMode, signal, onSnapshot) {
-  const response = await fetch(API_BASE_URL + '/stream', {
+  const response = await fetch(API_BASE_URL + '/stream' + (import.meta.env.VITE_HOSTED === '1' ? '?once=true' : ''), {
     headers: { Authorization: 'Bearer ' + token, 'X-Sentinel-Mode': activeMode },
     signal,
   })
