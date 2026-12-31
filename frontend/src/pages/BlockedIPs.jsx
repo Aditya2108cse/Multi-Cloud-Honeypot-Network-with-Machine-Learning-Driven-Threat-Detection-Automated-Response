@@ -1,3 +1,4 @@
+import api from '../services/api'
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { ShieldCheck, ShieldOff, CheckCircle, XCircle, Loader2, RefreshCw, Trash2 } from 'lucide-react'
@@ -5,6 +6,7 @@ import { ShieldCheck, ShieldOff, CheckCircle, XCircle, Loader2, RefreshCw, Trash
 const BlockedIPs = () => {
   const [blockedIPs, setBlockedIPs] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
   const [checking, setChecking] = useState(new Set())
 
   useEffect(() => {
@@ -12,77 +14,29 @@ const BlockedIPs = () => {
   }, [])
 
   const fetchBlockedIPs = async () => {
+    setLoading(true)
     try {
-      const res = await fetch('http://localhost:8000/api/threats')
-      if (res.ok) {
-        const threats = await res.json()
-        // Check status for each IP
-        const ips = [...new Set(threats.map(t => t.ip))]
-        const statusPromises = ips.slice(0, 10).map(ip => 
-          fetch(`http://localhost:8000/api/threats/${ip}/status`).catch(() => null)
-        )
-        const statusResults = await Promise.all(statusPromises)
-        
-        const data = ips.slice(0, 10).map((ip, index) => {
-          const status = statusResults[index]?.ok ? 'BLOCKED' : 'UNKNOWN'
-          return {
-            ip,
-            cloud: threats.find(t => t.ip === ip)?.cloud || 'Unknown',
-            aws: status,
-            azure: status,
-            gcp: status,
-            blockedAt: new Date(Date.now() - Math.random() * 86400000).toISOString(),
-          }
-        })
-        setBlockedIPs(data)
-      } else {
-        setMockData()
-      }
-    } catch {
-      setMockData()
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const setMockData = () => {
-    setBlockedIPs([
-      { ip: '185.234.219.8', cloud: 'GCP', aws: 'BLOCKED', azure: 'BLOCKED', gcp: 'BLOCKED', blockedAt: '2024-01-15T10:30:00Z' },
-      { ip: '203.0.113.45', cloud: 'AWS', aws: 'BLOCKED', azure: 'BLOCKED', gcp: 'BLOCKED', blockedAt: '2024-01-15T10:15:00Z' },
-      { ip: '192.168.1.100', cloud: 'Azure', aws: 'BLOCKED', azure: 'BLOCKED', gcp: 'BLOCKED', blockedAt: '2024-01-15T09:45:00Z' },
-      { ip: '198.51.100.23', cloud: 'GCP', aws: 'NOT_BLOCKED', azure: 'NOT_BLOCKED', gcp: 'BLOCKED', blockedAt: '2024-01-15T09:30:00Z' },
-      { ip: '203.0.113.99', cloud: 'AWS', aws: 'BLOCKED', azure: 'BLOCKED', gcp: 'NOT_BLOCKED', blockedAt: '2024-01-15T09:00:00Z' },
-    ])
+      const threats = await api.getThreats()
+      const ips = [...new Set(threats.map(t => t.ip))].slice(0, 10)
+      const rows = await Promise.all(ips.map(async ip => {
+        const status = await api.getThreatStatus(ip).catch(() => ({aws: 'UNKNOWN', azure: 'UNKNOWN', gcp: 'UNKNOWN'}))
+        return {ip, cloud: threats.find(t => t.ip === ip)?.cloud || 'Unknown', ...status, blockedAt: null}
+      }))
+      setBlockedIPs(rows)
+      setError(null)
+    } catch (err) { setBlockedIPs([]); setError(err.message) }
+    finally { setLoading(false) }
   }
 
   const checkStatus = async (ip) => {
     setChecking(prev => new Set(prev).add(ip))
     try {
-      const res = await fetch(`http://localhost:8000/api/threats/${ip}/status`)
-      if (res.ok) {
-        const status = await res.json()
-        setBlockedIPs(prev => prev.map(item => 
-          item.ip === ip ? { ...item, ...status } : item
-        ))
-      }
-    } finally {
-      setChecking(prev => {
-        const next = new Set(prev)
-        next.delete(ip)
-        return next
-      })
-    }
-  }
-
-  const unblockIP = async (ip) => {
-    if (!confirm(`Unblock ${ip} across all clouds?`)) return
-    // In production, this would call the reset API
-    alert('Unblock functionality requires backend implementation')
-  }
-
-  const formatTime = (iso) => {
-    const date = new Date(iso)
-    return date.toLocaleString()
+      const status = await api.getThreatStatus(ip)
+      setBlockedIPs(prev => prev.map(item => item.ip === ip ? {...item, ...status} : item))
+    } catch (err) {
+      setError(err.message)
+      setBlockedIPs(prev => prev.map(item => item.ip === ip ? {...item, aws: 'UNKNOWN', azure: 'UNKNOWN', gcp: 'UNKNOWN'} : item))
+    } finally { setChecking(prev => { const next = new Set(prev); next.delete(ip); return next }) }
   }
 
   const getStatusIcon = (status) => {
@@ -102,10 +56,11 @@ const BlockedIPs = () => {
       transition={{ duration: 0.4 }}
       className="space-y-6"
     >
+      {error && <p role="alert" className="glass-card p-4 text-amber-700">{error}</p>}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-dark-900">Blocked IPs</h1>
-          <p className="text-dark-500 mt-1">Manage and verify IP blocks across cloud platforms</p>
+          <p className="text-dark-500 mt-1">Provider checks for up to 10 exported IPs; not proof of end-to-end enforcement</p>
         </div>
         <div className="flex items-center gap-3">
           <button onClick={fetchBlockedIPs} disabled={loading} className="btn-secondary flex items-center gap-2">
@@ -166,7 +121,7 @@ const BlockedIPs = () => {
                       </span>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-sm text-dark-500">{formatTime(item.blockedAt)}</td>
+                  <td className="px-6 py-4 text-sm text-dark-500">Unknown</td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
                       <button
@@ -177,13 +132,7 @@ const BlockedIPs = () => {
                       >
                         {checking.has(item.ip) ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                       </button>
-                      <button
-                        onClick={() => unblockIP(item.ip)}
-                        className="btn-ghost p-2 text-sm text-red-600 hover:text-red-700 hover:bg-red-50"
-                        title="Unblock IP"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
                     </div>
                   </td>
                 </motion.tr>

@@ -9,10 +9,8 @@ Python port of reset_all_blocks.sh. Behavior preserved:
   TEST-NET address) instead of leaving it empty or wide open.
 - GCP: deletes every "auto-deny-*" firewall rule.
 
-Note: the original script hardcoded AWS_PL_ID / AWS_REGION / AZ_RG / AZ_NSG /
-GCP_PROJECT as constants rather than reading them from /etc/auto-block.conf;
-that behavior is preserved below but the values are also overridable via
-environment variables of the same name for flexibility.
+Targets are read from the runtime configuration. No default cloud resources
+are assumed. Explicitly authorize the legacy bulk-reset command before use.
 """
 
 from __future__ import annotations
@@ -20,19 +18,19 @@ from __future__ import annotations
 import os
 import sys
 
-from common import get_logger, run, run_json, which
+from common import get_logger, load_conf, run, run_json, which
 
 log = get_logger("reset")
 
-AWS_PL_ID = os.environ.get("AWS_PL_ID", "pl-067a3fa961dd2a39d")
-AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
+AWS_PL_ID = None
+AWS_REGION = None
 
-AZ_RG = os.environ.get("AZ_RG", "Capstone")
-AZ_NSG = os.environ.get("AZ_NSG", "AzureVMnsg706")
+AZ_RG = None
+AZ_NSG = None
 AUTO_RULE_NAME = "AutoBlockedIPs-Honeypot"
 PLACEHOLDER_PREFIX = "192.0.2.0/32"  # TEST-NET (safe placeholder)
 
-GCP_PROJECT = os.environ.get("GCP_PROJECT", "flowing-blade-464915-d3")
+GCP_PROJECT = None
 
 
 def reset_aws(aws_bin: str) -> None:
@@ -148,28 +146,42 @@ def reset_gcp(gcloud_bin: str) -> None:
 
 
 def main() -> int:
+    global AWS_PL_ID, AWS_REGION, AZ_RG, AZ_NSG, GCP_PROJECT
+    load_conf()
+    if os.environ.get("DRY_RUN") == "1":
+        print("Dry run: no reset commands executed.")
+        return 0
+    if os.environ.get("SENTINEL_ALLOW_BULK_RESET") != "1":
+        print("Bulk reset disabled. Requires explicit operator authorization.", file=sys.stderr)
+        return 2
+    AWS_PL_ID = os.environ.get("AWS_PL_ID")
+    AWS_REGION = os.environ.get("AWS_REGION")
+    AZ_RG = os.environ.get("AZURE_RG") or os.environ.get("AZ_RG")
+    AZ_NSG = os.environ.get("AZURE_NSG") or os.environ.get("AZ_NSG")
+    GCP_PROJECT = os.environ.get("GCP_PROJECT_ID") or os.environ.get("GCP_PROJECT")
     aws_bin = which("aws")
     az_bin = which("az")
     gcloud_bin = which("gcloud")
 
-    if aws_bin:
+    if aws_bin and AWS_PL_ID and AWS_REGION:
         reset_aws(aws_bin)
     else:
-        print("[AWS] aws CLI not found, skipping.")
+        print("[AWS] aws CLI or configuration missing, skipping.")
 
-    if az_bin:
+    if az_bin and AZ_RG and AZ_NSG:
         reset_azure(az_bin)
     else:
-        print("[Azure] az CLI not found, skipping.")
+        print("[Azure] az CLI or configuration missing, skipping.")
 
-    if gcloud_bin:
+    if gcloud_bin and GCP_PROJECT:
         reset_gcp(gcloud_bin)
     else:
-        print("[GCP] gcloud CLI not found, skipping.")
+        print("[GCP] gcloud CLI or configuration missing, skipping.")
 
-    print("[ALL CLOUDS] Reset complete.")
+    print("[ALL CLOUDS] Reset commands finished; verification required.")
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+

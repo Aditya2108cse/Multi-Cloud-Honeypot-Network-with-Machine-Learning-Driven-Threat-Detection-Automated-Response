@@ -1,3 +1,4 @@
+import api from '../services/api'
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { AlertTriangle, Search, Filter, ChevronDown, Loader2 } from 'lucide-react'
@@ -5,6 +6,7 @@ import { AlertTriangle, Search, Filter, ChevronDown, Loader2 } from 'lucide-reac
 const Alerts = () => {
   const [alerts, setAlerts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -15,36 +17,9 @@ const Alerts = () => {
   }, [])
 
   const fetchAlerts = async () => {
-    try {
-      const res = await fetch('http://localhost:8000/api/alerts?limit=100')
-      if (res.ok) {
-        const data = await res.json()
-        setAlerts(data)
-      } else {
-        setMockAlerts()
-      }
-    } catch {
-      setMockAlerts()
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const setMockAlerts = () => {
-    const mockAlerts = [
-      { severity: 'Critical', ip: '185.234.219.8', description: 'SQL Injection & Brute Force Combo', time: '2m ago', source: 'OpenCanary SSH' },
-      { severity: 'High', ip: '203.0.113.45', description: 'Port Scanning & Service Enumeration', time: '5m ago', source: 'OpenCanary HTTP' },
-      { severity: 'High', ip: '192.168.1.100', description: 'Multiple Failed SSH Logins', time: '8m ago', source: 'OpenCanary SSH' },
-      { severity: 'Medium', ip: '198.51.100.23', description: 'Suspicious Directory Traversal', time: '12m ago', source: 'OpenCanary HTTP' },
-      { severity: 'High', ip: '203.0.113.99', description: 'Credential Stuffing Attack', time: '15m ago', source: 'OpenCanary FTP' },
-      { severity: 'Medium', ip: '185.234.219.8', description: 'Web Shell Upload Attempt', time: '18m ago', source: 'OpenCanary HTTP' },
-      { severity: 'Low', ip: '198.51.100.67', description: 'Port Knocking Sequence Detected', time: '22m ago', source: 'OpenCanary TCP' },
-      { severity: 'Critical', ip: '192.168.1.200', description: 'Lateral Movement Attempt', time: '25m ago', source: 'OpenCanary SMB' },
-      { severity: 'Medium', ip: '203.0.113.150', description: 'Database Enumeration', time: '28m ago', source: 'OpenCanary MySQL' },
-      { severity: 'Low', ip: '198.51.100.89', description: 'Dns Tunneling Attempt', time: '30m ago', source: 'OpenCanary DNS' },
-    ]
-    // Duplicate for pagination demo
-    setAlerts([...mockAlerts, ...mockAlerts.map((a, i) => ({ ...a, ip: a.ip.replace(/\d+$/, String(i + 10)) }))])
+    try { setAlerts(await api.getRecentAlerts(100)); setError(null) }
+    catch (err) { setAlerts([]); setError(err.message) }
+    finally { setLoading(false) }
   }
 
   const filteredAlerts = alerts.filter(alert => {
@@ -54,7 +29,7 @@ const Alerts = () => {
     return matchesSearch && matchesSeverity
   })
 
-  const totalPages = Math.ceil(filteredAlerts.length / alertsPerPage)
+  const totalPages = Math.max(1, Math.ceil(filteredAlerts.length / alertsPerPage))
   const paginatedAlerts = filteredAlerts.slice((page - 1) * alertsPerPage, page * alertsPerPage)
 
   const getSeverityBadge = (severity) => {
@@ -92,6 +67,7 @@ const Alerts = () => {
       transition={{ duration: 0.4 }}
       className="space-y-6"
     >
+      {error && <p role="alert" className="glass-card p-4 text-amber-700">{error}</p>}
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -177,9 +153,9 @@ const Alerts = () => {
                     </td>
                     <td className="px-6 py-4 text-dark-600 max-w-md truncate block">{alert.description}</td>
                     <td className="px-6 py-4">
-                      <span className="px-2 py-1 bg-beige-100 rounded text-xs text-dark-600">{alert.source}</span>
+                      <span className="px-2 py-1 bg-beige-100 rounded text-xs text-dark-600">{alert.source || 'OpenCanary'}</span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-dark-500">{alert.time}</td>
+                    <td className="px-6 py-4 text-sm text-dark-500">{alert.time || 'Unknown time'}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <button className="btn-ghost p-2 text-sm" title="Investigate">Investigate</button>

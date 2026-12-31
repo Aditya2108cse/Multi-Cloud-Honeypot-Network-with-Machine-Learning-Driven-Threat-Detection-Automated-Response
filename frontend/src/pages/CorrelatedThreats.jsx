@@ -1,3 +1,4 @@
+import api from '../services/api'
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { GitBranch, ShieldCheck, Globe, Loader2, ArrowRight, Search, Filter } from 'lucide-react'
@@ -6,6 +7,7 @@ import { Link } from 'react-router-dom'
 const CorrelatedThreats = () => {
   const [threats, setThreats] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
   useEffect(() => {
     fetchThreats()
@@ -13,37 +15,11 @@ const CorrelatedThreats = () => {
 
   const fetchThreats = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/threats')
-      if (res.ok) {
-        const data = await res.json()
-        setThreats(data.map((t, i) => ({
-          ...t,
-          id: i,
-          pattern: 'SQL Injection + Brute Force',
-          confidence: 95,
-          events: 42,
-          status: 'Blocked',
-          statusColor: 'text-primary-600 bg-primary-100',
-        })))
-      } else {
-        setMockThreats()
-      }
-    } catch {
-      setMockThreats()
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const setMockThreats = () => {
-    setThreats([
-      { id: 1, ip: '185.234.219.8', cloud: 'GCP', pattern: 'SQL Injection + Brute Force', confidence: 98, events: 128, timestamp: '2024-01-15 10:30:00', status: 'Blocked', statusColor: 'text-primary-600 bg-primary-100' },
-      { id: 2, ip: '203.0.113.45', cloud: 'AWS', pattern: 'Port Scan + Service Enum', confidence: 92, events: 96, timestamp: '2024-01-15 10:15:00', status: 'Blocked', statusColor: 'text-primary-600 bg-primary-100' },
-      { id: 3, ip: '192.168.1.100', cloud: 'Azure', pattern: 'Credential Stuffing', confidence: 89, events: 74, timestamp: '2024-01-15 09:45:00', status: 'Blocked', statusColor: 'text-primary-600 bg-primary-100' },
-      { id: 4, ip: '198.51.100.23', cloud: 'GCP', pattern: 'Directory Traversal', confidence: 76, events: 42, timestamp: '2024-01-15 09:30:00', status: 'Monitoring', statusColor: 'text-amber-600 bg-amber-100' },
-      { id: 5, ip: '203.0.113.99', cloud: 'AWS', pattern: 'Web Shell Upload', confidence: 85, events: 31, timestamp: '2024-01-15 09:00:00', status: 'Blocked', statusColor: 'text-primary-600 bg-primary-100' },
-      { id: 6, ip: '192.168.1.200', cloud: 'Azure', pattern: 'Lateral Movement', confidence: 94, events: 28, timestamp: '2024-01-15 08:45:00', status: 'Blocked', statusColor: 'text-primary-600 bg-primary-100' },
-    ])
+      const rows = await api.getThreats()
+      setThreats(rows.map((t, i) => ({ ...t, id: i, pattern: 'Threshold match', events: t.event_count ?? '—', confidence: null, status: 'Unverified', statusColor: 'text-amber-600 bg-amber-100' })))
+      setError(null)
+    } catch (err) { setThreats([]); setError(err.message) }
+    finally { setLoading(false) }
   }
 
   if (loading) {
@@ -57,10 +33,11 @@ const CorrelatedThreats = () => {
       transition={{ duration: 0.4 }}
       className="space-y-6"
     >
+      {error && <p role="alert" className="glass-card p-4 text-amber-700">{error}</p>}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-dark-900">Correlated Threats</h1>
-          <p className="text-dark-500 mt-1">Multi-vector attack patterns identified by correlation engine</p>
+          <p className="text-dark-500 mt-1">Threshold matches exported by the correlation script, not verified blocks</p>
         </div>
         <div className="flex items-center gap-3">
           <button className="btn-secondary flex items-center gap-2"><Filter className="w-4 h-4" /> Filters</button>
@@ -98,27 +75,17 @@ const CorrelatedThreats = () => {
                   </td>
                   <td className="px-6 py-4 text-dark-600">{threat.pattern}</td>
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 max-w-xs h-2 bg-beige-200 rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${threat.confidence}%` }}
-                          transition={{ delay: 0.2 + index * 0.05, type: 'spring' }}
-                          className="h-full bg-primary-500 rounded-full"
-                        />
-                      </div>
-                      <span className="text-sm font-medium text-dark-900 w-12">{threat.confidence}%</span>
-                    </div>
+                    Not assessed
                   </td>
                   <td className="px-6 py-4 text-sm font-medium text-dark-900">{threat.events}</td>
-                  <td className="px-6 py-4 text-sm text-dark-500">{threat.timestamp}</td>
+                  <td className="px-6 py-4 text-sm text-dark-500">{threat.timestamp || 'Unknown'}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${threat.statusColor}`}>
                       {threat.status}
                     </span>
                   </td>
                   <td className="px-6 py-4">
-                    <Link to={`/blocked-ips/${threat.ip}`} className="btn-ghost text-sm flex items-center gap-1">
+                    <Link to="/blocked-ips" className="btn-ghost text-sm flex items-center gap-1">
                       View Details <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </td>

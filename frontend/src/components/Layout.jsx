@@ -1,3 +1,4 @@
+import api from '../services/api'
 import { useState, useEffect } from 'react'
 import { Outlet, NavLink, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -35,8 +36,7 @@ const Layout = () => {
 
   useEffect(() => {
     // Fetch system status
-    fetch('http://localhost:8000/api/system-status')
-      .then(res => res.json())
+    api.getSystemStatus()
       .then(data => setSystemStatus(data))
       .catch(() => setSystemStatus({ status: 'degraded', message: 'Backend unavailable' }))
   }, [])
@@ -79,7 +79,7 @@ const Layout = () => {
       />
 
       {/* Main content */}
-      <div className={`lg:pl-64 transition-all duration-300 ${sidebarOpen ? 'pl-64' : 'pl-20'}`}>
+      <div className={`transition-all duration-300 ${sidebarOpen ? 'lg:pl-64' : 'lg:pl-20'}`}>
         {/* Header */}
         <Header
           onMenuClick={() => setMobileSidebarOpen(true)}
@@ -90,7 +90,11 @@ const Layout = () => {
         {/* Page content */}
         <main className="p-6 lg:p-8 pt-4">
           <AnimatePresence mode="wait">
-            <Outlet key={location.pathname} />
+            <div key={location.pathname}>
+              {['/geo-map', '/reports', '/whitelist', '/settings', '/system-logs'].includes(location.pathname) &&
+                <p role="status" className="glass-card p-3 mb-4 text-amber-700">Prototype screen — example data and local-only controls, not live security operations.</p>}
+              <Outlet />
+            </div>
           </AnimatePresence>
         </main>
 

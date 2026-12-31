@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import {
   LineChart,
   Line,
@@ -12,62 +11,15 @@ import {
 import { motion } from 'framer-motion'
 import { ChevronDown, Clock } from 'lucide-react'
 
-const ThreatChart = ({ data }) => {
-  const [timeRange, setTimeRange] = useState('24h')
-  const [chartData, setChartData] = useState(data || generateMockData())
-  const animationRef = useRef(false)
-
+const ThreatChart = ({ data, hours, onHoursChange, loading }) => {
   const timeRanges = [
-    { value: '1h', label: 'Last Hour' },
-    { value: '6h', label: 'Last 6 Hours' },
-    { value: '24h', label: 'Last 24 Hours' },
-    { value: '7d', label: 'Last 7 Days' },
-    { value: '30d', label: 'Last 30 Days' },
+    { value: 1, label: 'Last Hour' },
+    { value: 6, label: 'Last 6 Hours' },
+    { value: 24, label: 'Last 24 Hours' },
+    { value: 168, label: 'Last 7 Days' },
+    { value: 720, label: 'Last 30 Days' },
   ]
-
-  useEffect(() => {
-    if (data && data.length > 0 && data.some(d => d.alerts > 5 || d.correlated_threats > 2)) {
-      setChartData(data)
-    } else {
-      setChartData(generateMockData(timeRange))
-    }
-  }, [data, timeRange])
-
-  function generateMockData(range = '24h') {
-    const now = new Date()
-    const result = []
-    let points = 24
-    let intervalMs = 60 * 60 * 1000 // 1 hour
-    let formatOptions = { hour: '2-digit', minute: '2-digit' }
-
-    if (range === '1h') {
-      points = 12
-      intervalMs = 5 * 60 * 1000
-    } else if (range === '6h') {
-      points = 12
-      intervalMs = 30 * 60 * 1000
-    } else if (range === '7d') {
-      points = 7
-      intervalMs = 24 * 60 * 60 * 1000
-      formatOptions = { month: 'short', day: 'numeric' }
-    } else if (range === '30d') {
-      points = 15
-      intervalMs = 2 * 24 * 60 * 60 * 1000
-      formatOptions = { month: 'short', day: 'numeric' }
-    }
-
-    for (let i = points - 1; i >= 0; i--) {
-      const timestamp = new Date(now.getTime() - i * intervalMs)
-      const baseAlerts = 25 + Math.sin(i * 0.4) * 15 + Math.random() * 10
-      const baseThreats = 8 + Math.sin(i * 0.6) * 5 + Math.random() * 4
-      result.push({
-        time: timestamp.toLocaleTimeString('en-US', formatOptions),
-        alerts: Math.round(Math.max(5, baseAlerts)),
-        correlated_threats: Math.round(Math.max(2, baseThreats)),
-      })
-    }
-    return result
-  }
+  const chartData = data || []
 
   const customTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -107,8 +59,8 @@ const ThreatChart = ({ data }) => {
         
         <div className="relative">
           <select
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value)}
+            value={hours}
+            onChange={(e) => onHoursChange(Number(e.target.value))}
             className="appearance-none pl-4 pr-10 py-2 bg-beige-100 border border-beige-200 rounded-lg text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 cursor-pointer"
           >
             {timeRanges.map(range => (
@@ -120,6 +72,7 @@ const ThreatChart = ({ data }) => {
       </div>
 
       <div className="h-72">
+        {loading ? <p>Loading observations…</p> : chartData.length === 0 ? <p>No log data available.</p> : (
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E8E2D5" vertical={false} />
@@ -129,7 +82,8 @@ const ThreatChart = ({ data }) => {
               fontSize={12}
               tickLine={false}
               axisLine={false}
-              interval={timeRange === '1h' ? 0 : timeRange === '6h' ? 0 : 2}
+              minTickGap={30}
+              tickFormatter={(value) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit' })}
             />
             <YAxis
               stroke="#737A74"
@@ -155,34 +109,14 @@ const ThreatChart = ({ data }) => {
               strokeWidth={2.5}
               dot={false}
               activeDot={{ r: 6, strokeWidth: 2 }}
-              animationDuration={animationRef.current ? 1000 : 0}
-              animationEasing="easeOut"
-            />
-            <Line
-              type="monotone"
-              dataKey="correlated_threats"
-              stroke="#D0C8B3"
-              strokeWidth={2.5}
-              dot={false}
-              activeDot={{ r: 6, strokeWidth: 2 }}
-              animationDuration={animationRef.current ? 1200 : 0}
+              isAnimationActive={false}
               animationEasing="easeOut"
             />
           </LineChart>
-        </ResponsiveContainer>
+        </ResponsiveContainer>)}
       </div>
 
-      {/* Legend */}
-      <div className="flex items-center justify-center gap-6 mt-4 pt-4 border-t border-beige-200">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-primary-500" />
-          <span className="text-sm text-dark-600">Alerts</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-beige-400" />
-          <span className="text-sm text-dark-600">Correlated Threats</span>
-        </div>
-      </div>
+      <p className="text-sm text-dark-500 mt-4">Hourly observed events. Legacy exports do not record correlation timestamps.</p>
     </motion.div>
   )
 }

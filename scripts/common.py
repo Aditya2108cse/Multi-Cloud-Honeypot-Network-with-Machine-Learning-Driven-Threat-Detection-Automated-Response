@@ -66,10 +66,13 @@ def get_logger(name: str, log_file: Optional[str] = None) -> logging.Logger:
     logger.addHandler(stream_handler)
 
     if log_file:
-        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.FileHandler(log_file)
-        file_handler.setFormatter(fmt)
-        logger.addHandler(file_handler)
+        try:
+            Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+            file_handler = logging.FileHandler(log_file)
+            file_handler.setFormatter(fmt)
+            logger.addHandler(file_handler)
+        except OSError:
+            logger.warning("File logging unavailable; using console only.")
 
     return logger
 
@@ -133,3 +136,4 @@ def retry(func: Callable[[], bool], max_attempts: int = 3, initial_delay: int = 
 def env_flag(name: str, default: str = "0") -> bool:
     """Read a boolean-ish environment variable (e.g. DRY_RUN=1)."""
     return os.environ.get(name, default) == "1"
+
