@@ -13,13 +13,17 @@ from typing import Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend import workspace, security, detection, intelligence, incidents
+from backend.storage import db
 
-app = FastAPI(title="SafeNet Sentinel API", version="1.2.0")
+app = FastAPI(title="SafeNet Sentinel API", version="1.7.0")
+WEB_ROOT = Path(os.environ["SENTINEL_WEB_ROOT"]).resolve() if os.environ.get("SENTINEL_WEB_ROOT") else None
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[s.strip() for s in os.environ.get("SENTINEL_CORS_ORIGINS",
@@ -222,7 +226,18 @@ def get_block_status(ip):
 
 @app.get("/")
 def root():
-    return {"message": "SafeNet Sentinel API", "version": "1.2.0", "status": "operational"}
+    if WEB_ROOT:
+        return FileResponse(WEB_ROOT / "index.html", headers={"Cache-Control":"no-store"})
+    return {"message": "SafeNet Sentinel API", "version": "1.7.0", "status": "operational"}
+
+
+@app.get("/api/ready")
+def readiness():
+    try:
+        with db() as c: c.execute("SELECT 1").fetchone()
+    except Exception:
+        raise HTTPException(503,"Database unavailable")
+    return {"status":"ready"}
 
 
 @app.get("/api/health")
@@ -357,6 +372,20 @@ def get_system_status(mode=Depends(selected_mode)):
                 "live_api_response": "disabled"}}
 
 
+# Optional same-origin production build. Only known SPA routes receive index.html.
+if WEB_ROOT:
+    app.mount("/assets", StaticFiles(directory=WEB_ROOT / "assets"), name="assets")
+    @app.get("/favicon.svg", include_in_schema=False)
+    def favicon():
+        return FileResponse(WEB_ROOT / "favicon.svg")
+    @app.get("/{page}", include_in_schema=False)
+    def web_page(page: str):
+        if page not in {"alerts","detections","incidents","correlated-threats","blocked-ips",
+                        "geo-map","reports","whitelist","settings","system-logs","sensors"}:
+            raise HTTPException(404,"Not found")
+        return FileResponse(WEB_ROOT/"index.html",headers={"Cache-Control":"no-store"})
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host=os.environ.get("SENTINEL_BIND_HOST", "127.0.0.1"), port=8000)
+
