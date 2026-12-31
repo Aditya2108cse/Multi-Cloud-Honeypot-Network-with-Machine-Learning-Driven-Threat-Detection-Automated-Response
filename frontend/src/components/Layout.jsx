@@ -110,6 +110,7 @@ const Layout = ({user, onLogout}) => {
         isOpen={sidebarOpen}
         mobileOpen={mobileSidebarOpen}
         onMobileClose={() => setMobileSidebarOpen(false)}
+        onExpand={() => setSidebarOpen(true)}
         navItems={navItems}
         systemStatus={systemStatus}
         location={location}
@@ -124,14 +125,15 @@ const Layout = ({user, onLogout}) => {
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
           user={user}
           onLogout={onLogout}
+          navItems={navItems}
         />
 
         {/* Page content */}
-        <main className="p-6 lg:p-8 pt-4">
-          <div className="glass-card p-4 mb-4 space-y-2">
+        <main className="sentinel-main p-3 sm:p-5 lg:p-8 pt-4">
+          <div className="sentinel-workspace glass-card p-4 mb-5 space-y-2">
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex gap-2 items-center">Operating mode<select disabled={busy} value={mode} onChange={e=>changeMode(e.target.value)} className="border rounded-lg p-2"><option value="simulation">Simulation (synthetic)</option><option value="local">Local live</option><option value="cloud">Multi-cloud live</option></select></label>
-              <span className="text-sm text-dark-500">Event stream: {streamStatus}</span>
+              <span className="text-sm text-dark-500"><span className={"sentinel-status-dot "+(streamStatus==="Connected"?"online":"")}/> Event stream: {streamStatus}</span>
               {mode==='simulation' && isOperator && <button disabled={busy} className="btn-primary" onClick={()=>action('generate')}>Generate demo events</button>}
               {mode==='simulation' && user.role==='admin' && <button disabled={busy} className="btn-secondary" onClick={()=>{if(confirm('Delete only simulated events?'))action('reset')}}>Reset simulation</button>}
               {mode==='local' && isOperator && <button disabled={busy} className="btn-primary" onClick={()=>action('import')}>Import local log</button>}
