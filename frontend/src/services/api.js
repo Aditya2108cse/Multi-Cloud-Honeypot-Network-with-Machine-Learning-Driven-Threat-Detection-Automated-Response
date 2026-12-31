@@ -96,6 +96,8 @@ export async function streamEvents(activeMode, signal, onSnapshot) {
 }
 
 export const api = {
+  register: (username, code, password) => request('/auth/register', {method:'POST',body:{username,code,password}}),
+  resetPassword: (username, code, password) => request('/auth/reset-password', {method:'POST',body:{username,code,password}}),
   login: (username, password) => request('/auth/login', { method: 'POST', body: {username, password} }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   generate: (count=12) => request('/simulation/generate', {method:'POST',body:{count}}),
