@@ -82,7 +82,7 @@ const Layout = ({user, onLogout}) => {
     { path: '/alerts', label: 'Alerts', icon: AlertTriangle },
     { path: '/correlated-threats', label: 'Correlated Threats', icon: GitBranch },
     { path: '/blocked-ips', label: 'Blocked IPs', icon: ShieldOff },
-    { path: '/geo-map', label: 'Geo Map', icon: Globe },
+    { path: '/geo-map', label: 'Global Intelligence', icon: Globe },
     { path: '/reports', label: 'Reports', icon: FileText },
     { path: '/whitelist', label: 'Whitelist', icon: Users },
     { path: '/settings', label: 'Settings', icon: Settings },
@@ -141,7 +141,7 @@ const Layout = ({user, onLogout}) => {
           </div>
           <AnimatePresence mode="wait">
             <div key={location.pathname + ':' + mode}>
-              {['/geo-map', '/reports', '/whitelist', '/settings', '/system-logs'].includes(location.pathname) &&
+              {['/reports', '/whitelist', '/settings', '/system-logs'].includes(location.pathname) &&
                 <p role="status" className="glass-card p-3 mb-4 text-amber-700">Prototype screen — example data and local-only controls, not live security operations.</p>}
               <Outlet />
             </div>
