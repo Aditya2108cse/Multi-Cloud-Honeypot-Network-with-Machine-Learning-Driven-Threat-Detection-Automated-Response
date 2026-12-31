@@ -14,6 +14,8 @@ const Alerts = () => {
 
   useEffect(() => {
     fetchAlerts()
+    window.addEventListener("sentinel-events-updated", fetchAlerts)
+    return () => window.removeEventListener("sentinel-events-updated", fetchAlerts)
   }, [])
 
   const fetchAlerts = async () => {

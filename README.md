@@ -1,7 +1,7 @@
 # MultiCloud-HoneypotNetworkwithAutomatedThreatDetectionandResponse
 
 ## Development safety (Phase 1)
-See [Phase 1 audit and next steps](docs/phase-1-audit.md). Dashboard data is based on observed logs and exports, with unavailable values clearly indicated. API firewall mutations are disabled while safe approval and rollback are developed. The block CLI now defaults to dry-run. Use only authorized dedicated resources; do not expose the unauthenticated read endpoints publicly.
+See [Phase 2 authenticated backend setup](docs/phase-2-backend.md) and [Phase 1 audit](docs/phase-1-audit.md). Create a local account before starting the UI. The mode selector defaults to isolated simulation. The old temporary admin token is no longer accepted. Dashboard data is based on observed logs and exports, with unavailable values clearly indicated. API firewall mutations are disabled while safe approval and rollback are developed. The block CLI now defaults to dry-run. Use only authorized dedicated resources; keep this development service on a controlled local network until production deployment hardening is complete.
 
 ## Overview
 This project extends deception-based detection by implementing automated threat response

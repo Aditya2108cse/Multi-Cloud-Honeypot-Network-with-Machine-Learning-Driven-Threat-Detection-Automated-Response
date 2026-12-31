@@ -1,3 +1,7 @@
+import { useEffect, useState } from 'react'
+import api, { setSession, setMode } from './services/api'
+import Login from './pages/Login'
+import Sensors from './pages/Sensors'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import Layout from './components/Layout'
@@ -13,11 +17,24 @@ import SystemLogs from './pages/SystemLogs'
 import './App.css'
 
 function App() {
+  const [user, setUser] = useState(null)
+  useEffect(() => {
+    const expire = () => { setSession(null); setUser(null) }
+    window.addEventListener('sentinel-session-expired', expire)
+    return () => window.removeEventListener('sentinel-session-expired', expire)
+  }, [])
+  const onLogin = (result) => { setSession(result.access_token); setMode('simulation'); setUser(result.user) }
+  const onLogout = async () => {
+    try { await api.logout() }
+    catch { /* Local sign-out still succeeds; server session will expire. */ }
+    finally { setSession(null); setUser(null) }
+  }
+  if (!user) return <Login onLogin={onLogin} />
   return (
     <BrowserRouter>
       <AnimatePresence mode="wait">
         <Routes>
-          <Route path="/" element={<Layout />}>
+          <Route path="/" element={<Layout user={user} onLogout={onLogout} />}>
             <Route index element={<Dashboard />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="correlated-threats" element={<CorrelatedThreats />} />
@@ -27,6 +44,7 @@ function App() {
             <Route path="whitelist" element={<Whitelist />} />
             <Route path="settings" element={<Settings />} />
             <Route path="system-logs" element={<SystemLogs />} />
+            <Route path="sensors" element={user.role === "admin" ? <Sensors /> : <p>Administrator access required.</p>} />
           </Route>
         </Routes>
       </AnimatePresence>
@@ -35,3 +53,4 @@ function App() {
 }
 
 export default App
+

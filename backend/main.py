@@ -1,7 +1,6 @@
 """SafeNet Sentinel API — Phase 1 operational read-only dashboard."""
 from collections import Counter, deque
 from datetime import datetime, timedelta, timezone
-import hmac
 import ipaddress
 import json
 import os
@@ -12,18 +11,23 @@ import subprocess
 import sys
 from typing import Optional
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ConfigDict
 
-app = FastAPI(title="SafeNet Sentinel API", version="1.1.0")
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from backend import workspace, security
+
+app = FastAPI(title="SafeNet Sentinel API", version="1.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[s.strip() for s in os.environ.get("SENTINEL_CORS_ORIGINS",
         "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173").split(",") if s.strip()],
     allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Sentinel-Mode"],
 )
+app.include_router(workspace.router)
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 CONFIG_FILE = Path("/etc/auto-block.conf")
 EXPORT_FILE = Path("/var/tmp/opencanary/opencanary_export.tsv")
@@ -77,14 +81,33 @@ class ChartDataPoint(BaseModel):
     correlated_threats: Optional[int] = None
 
 
-def require_admin(authorization: Optional[str] = Header(default=None)) -> None:
-    """Temporary operator guard until authentication/RBAC is implemented."""
-    expected = os.environ.get("SENTINEL_ADMIN_TOKEN", "")
-    if not expected:
-        raise HTTPException(503, "Operator actions are disabled; configure SENTINEL_ADMIN_TOKEN.")
-    supplied = authorization or ""
-    if not hmac.compare_digest(supplied.encode(), ("Bearer " + expected).encode()):
-        raise HTTPException(401, "Operator authorization required.", headers={"WWW-Authenticate": "Bearer"})
+class LoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+@app.post("/api/auth/login")
+def login(body: LoginBody, request: Request, response: Response):
+    security.rate_limit(request, body.username)
+    response.headers["Cache-Control"] = "no-store"
+    return security.login(body.username, body.password)
+
+
+@app.get("/api/auth/me")
+def me(user=Depends(security.current_user)):
+    return user
+
+
+@app.post("/api/auth/logout", dependencies=[Depends(security.current_user)])
+def logout(authorization: str | None = Header(default=None)):
+    security.logout(security.bearer(authorization))
+    return {"signed_out": True}
+
+
+def selected_mode(x_sentinel_mode: Optional[workspace.Mode] = Header(default=None)):
+    """Authenticated legacy clients without a mode header retain file-based local reads."""
+    return x_sentinel_mode
 
 
 def read_config_values() -> dict:
@@ -196,7 +219,7 @@ def get_block_status(ip):
 
 @app.get("/")
 def root():
-    return {"message": "SafeNet Sentinel API", "version": "1.1.0", "status": "operational"}
+    return {"message": "SafeNet Sentinel API", "version": "1.2.0", "status": "operational"}
 
 
 @app.get("/api/health")
@@ -204,33 +227,37 @@ def health_check():
     return {"status": "healthy", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
-@app.get("/api/threats", response_model=list[Threat])
-def get_threats():
-    return read_export_file()
+@app.get("/api/threats", response_model=list[Threat], dependencies=[Depends(security.current_user)])
+def get_threats(mode=Depends(selected_mode)):
+    return read_export_file() if mode in (None, "local") else []
 
 
-@app.get("/api/threats/{ip}/status", response_model=BlockStatus)
-def get_threat_status(ip: str):
+@app.get("/api/threats/{ip}/status", response_model=BlockStatus, dependencies=[Depends(security.current_user)])
+def get_threat_status(ip: str, mode=Depends(selected_mode)):
+    if mode == "simulation":
+        raise HTTPException(409, "Provider checks are disabled in simulation mode")
     return get_block_status(ip)
 
 
-@app.post("/api/block", dependencies=[Depends(require_admin)])
+@app.post("/api/block", dependencies=[Depends(security.admin)])
 def trigger_block(background_tasks: BackgroundTasks):
     raise HTTPException(503, "Live firewall changes through the API are disabled until the approval workflow is implemented.")
 
 
-@app.post("/api/reset", dependencies=[Depends(require_admin)])
+@app.post("/api/reset", dependencies=[Depends(security.admin)])
 def trigger_reset(background_tasks: BackgroundTasks):
     raise HTTPException(503, "Bulk firewall reset through the API is disabled until scoped rollback is implemented.")
 
 
-@app.post("/api/correlate", dependencies=[Depends(require_admin)])
-def trigger_correlation(background_tasks: BackgroundTasks):
+@app.post("/api/correlate", dependencies=[Depends(security.admin)])
+def trigger_correlation(background_tasks: BackgroundTasks, mode=Depends(selected_mode)):
+    if mode != "local":
+        raise HTTPException(409, "Legacy file correlation requires explicit local mode")
     background_tasks.add_task(run_script, "correlate_alerts.py")
     return {"message": "Correlation queued; completion not yet verified", "status": "initiated"}
 
 
-@app.get("/api/config", response_model=Config, dependencies=[Depends(require_admin)])
+@app.get("/api/config", response_model=Config, dependencies=[Depends(security.admin)])
 def get_config():
     values = read_config_values()
     fields = {}
@@ -246,13 +273,30 @@ def get_config():
     return Config(**fields)
 
 
-@app.put("/api/config", dependencies=[Depends(require_admin)])
+@app.put("/api/config", dependencies=[Depends(security.admin)])
 def update_config(config: Config):
     raise HTTPException(503, "Configuration-file writes are disabled until validated, atomic updates are implemented. Edit the server configuration directly.")
 
 
-@app.get("/api/kpi", response_model=KPIData)
-def get_kpi():
+@app.post("/api/events/import-local")
+def import_local(mode=Depends(workspace.mode_header), user=Depends(security.operator)):
+    if mode != "local":
+        raise HTTPException(409, "Switch to local mode before importing")
+    if not data_path("OPENCANARY_LOG_FILE", OPENCANARY_LOG).is_file():
+        raise HTTPException(404, "Configured OpenCanary log not found")
+    snapshot = read_opencanary_logs(10000)[::-1]
+    inserted = workspace.import_local_events(snapshot, user["username"])
+    return {"inserted": inserted, "examined": len(snapshot), "mode": "local"}
+
+
+@app.get("/api/kpi", response_model=KPIData, dependencies=[Depends(security.current_user)])
+def get_kpi(mode=Depends(selected_mode)):
+    if mode is not None:
+        export_count = None
+        if mode == "local" and data_path("EXPORT_FILE", EXPORT_FILE).is_file():
+            export_count = len({t["ip"] for t in read_export_file()})
+        return KPIData(total_alerts=workspace.count_events(mode), correlated_threats=export_count,
+                       blocked_ips=None, active_regions=None)
     log_exists = data_path("OPENCANARY_LOG_FILE", OPENCANARY_LOG).is_file()
     export_exists = data_path("EXPORT_FILE", EXPORT_FILE).is_file()
     threats = read_export_file()
@@ -263,13 +307,15 @@ def get_kpi():
                    blocked_ips=None, active_regions=None)
 
 
-@app.get("/api/alerts", response_model=list[AlertData])
-def get_recent_alerts(limit: int = Query(20, ge=1, le=1000)):
-    return read_opencanary_logs(limit)
+@app.get("/api/alerts", response_model=list[AlertData], dependencies=[Depends(security.current_user)])
+def get_recent_alerts(limit: int = Query(20, ge=1, le=1000), mode=Depends(selected_mode)):
+    return workspace.alerts(mode, limit) if mode is not None else read_opencanary_logs(limit)
 
 
-@app.get("/api/chart-data", response_model=list[ChartDataPoint])
-def get_chart_data(hours: int = Query(24, ge=1, le=720)):
+@app.get("/api/chart-data", response_model=list[ChartDataPoint], dependencies=[Depends(security.current_user)])
+def get_chart_data(hours: int = Query(24, ge=1, le=720), mode=Depends(selected_mode)):
+    if mode is not None:
+        return workspace.chart_data(mode, hours)
     if not data_path("OPENCANARY_LOG_FILE", OPENCANARY_LOG).is_file():
         return []
     now = datetime.now(timezone.utc)
@@ -285,14 +331,18 @@ def get_chart_data(hours: int = Query(24, ge=1, le=720)):
             for i in range(hours)]
 
 
-@app.get("/api/top-attackers")
-def get_top_attackers(limit: int = Query(10, ge=1, le=100)):
+@app.get("/api/top-attackers", dependencies=[Depends(security.current_user)])
+def get_top_attackers(limit: int = Query(10, ge=1, le=100), mode=Depends(selected_mode)):
+    if mode is not None:
+        return workspace.top_sources(mode, limit)
     counts = Counter(a["ip"] for a in iter_alerts() if a["ip"] != "unknown")
     return [dict(ip=ip, count=count) for ip, count in counts.most_common(limit)]
 
 
-@app.get("/api/system-status")
-def get_system_status():
+@app.get("/api/system-status", dependencies=[Depends(security.current_user)])
+def get_system_status(mode=Depends(selected_mode)):
+    if mode == "simulation":
+        return {"status": "operational", "message": "Simulation data only; live response disabled", "components": {"live_api_response": "disabled"}}
     return {"status": "degraded", "message": "Monitoring readiness only; cloud enforcement not verified",
             "components": {
                 "aws_cli": "available" if shutil.which("aws") else "missing",

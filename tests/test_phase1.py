@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from backend import main as api
+from backend import security
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import correlate_alerts
 import reset_all_blocks
@@ -23,13 +24,17 @@ class StabilizationTests(unittest.TestCase):
         self.export = root / "export.tsv"
         self.env = patch.dict(os.environ, {"OPENCANARY_LOG_FILE": str(self.log),
                                             "EXPORT_FILE": str(self.export),
-                                            "SENTINEL_ADMIN_TOKEN": "test-only"})
+                                            "SENTINEL_DB_PATH": str(root / "test.sqlite3"),
+                                            "SENTINEL_DATABASE_URL": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.config = patch.object(api, "CONFIG_FILE", root / "config")
         self.config.start()
         self.addCleanup(self.config.stop)
         self.client = TestClient(api.app)
+        security.create_user("phase1admin", "test-password-only", "admin")
+        self.token = security.login("phase1admin", "test-password-only")["access_token"]
+        self.client.headers["Authorization"] = "Bearer " + self.token
 
     def test_missing_sources_not_fake_metrics(self):
         result = self.client.get("/api/kpi").json()
@@ -64,9 +69,10 @@ class StabilizationTests(unittest.TestCase):
 
     def test_unauthorized_and_live_operations_do_not_invoke_scripts(self):
         with patch.object(api, "run_script") as run:
+            unauthenticated = TestClient(api.app)
             for endpoint in ("block", "reset", "correlate"):
-                self.assertEqual(self.client.post("/api/" + endpoint).status_code, 401)
-            headers = {"Authorization": "Bearer test-only"}
+                self.assertEqual(unauthenticated.post("/api/" + endpoint).status_code, 401)
+            headers = {"Authorization": "Bearer " + self.token}
             for endpoint in ("block", "reset"):
                 self.assertEqual(self.client.post("/api/" + endpoint, headers=headers).status_code, 503)
             self.assertEqual(self.client.put("/api/config", json={}, headers=headers).status_code, 503)

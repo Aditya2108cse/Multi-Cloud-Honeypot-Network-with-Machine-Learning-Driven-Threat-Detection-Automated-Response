@@ -14,7 +14,7 @@ import {
   Circle,
 } from 'lucide-react'
 
-const Header = ({ onMenuClick, sidebarOpen, onToggleSidebar }) => {
+const Header = ({ onMenuClick, sidebarOpen, onToggleSidebar, user, onLogout }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [showNotifications, setShowNotifications] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
@@ -176,8 +176,8 @@ const Header = ({ onMenuClick, sidebarOpen, onToggleSidebar }) => {
                 <Shield className="w-4 h-4 text-primary-600" />
               </div>
               <div className="hidden md:block text-left">
-                <p className="text-sm font-medium text-dark-900">Admin</p>
-                <p className="text-xs text-dark-500">Super Admin</p>
+                <p className="text-sm font-medium text-dark-900">{user.username}</p>
+                <p className="text-xs text-dark-500">{user.role}</p>
               </div>
               <ChevronDown className="w-4 h-4 text-dark-400 hidden md:block" />
             </button>
@@ -197,29 +197,14 @@ const Header = ({ onMenuClick, sidebarOpen, onToggleSidebar }) => {
                         <Shield className="w-5 h-5 text-primary-600" />
                       </div>
                       <div>
-                        <p className="font-medium text-dark-900">Admin User</p>
-                        <p className="text-xs text-dark-500">superadmin@safenet.io</p>
+                        <p className="font-medium text-dark-900">{user.username}</p>
+                        <p className="text-xs text-dark-500">{user.role}</p>
                       </div>
                     </div>
                   </div>
                   
-                  <nav className="py-2">
-                    <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-dark-600 hover:bg-beige-100 hover:text-dark-900 transition-colors">
-                      <User className="w-4 h-4" />
-                      Profile
-                    </button>
-                    <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-dark-600 hover:bg-beige-100 hover:text-dark-900 transition-colors">
-                      <Settings className="w-4 h-4" />
-                      Settings
-                    </button>
-                    <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-dark-600 hover:bg-beige-100 hover:text-dark-900 transition-colors">
-                      <Shield className="w-4 h-4" />
-                      Security
-                    </button>
-                  </nav>
-                  
                   <div className="border-t border-beige-200 p-2">
-                    <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors rounded-lg">
+                    <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors rounded-lg">
                       <LogOut className="w-4 h-4" />
                       Sign out
                     </button>

@@ -26,3 +26,10 @@ Thumbs.db
 docs/PROJECT_REPORT.*
 scripts/generate_pdf_report.py
 *.pdf
+
+
+# Private local database and session state
+backend/data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
