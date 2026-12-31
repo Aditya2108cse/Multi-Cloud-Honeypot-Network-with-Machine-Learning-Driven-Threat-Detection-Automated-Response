@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .security import admin, bearer, current_user, digest, operator, session_user
 from .storage import db
+from .exercise import scenario_events
 
 Mode = Literal["simulation", "local", "cloud"]
 router = APIRouter(prefix="/api")
@@ -57,7 +58,9 @@ class EventBatch(BaseModel):
 
 class Generate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    count: int = Field(default=12,ge=1,le=100)
+    count: int = Field(default=80,ge=1,le=100)
+    scenario: Literal["mixed","credential","recon","distributed"] = "mixed"
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
 
 
 def audit(c, actor, action, mode, detail):
@@ -131,12 +134,10 @@ def generate(payload: Generate, mode: Mode=Depends(mode_header), user=Depends(op
         raise HTTPException(409,"Switch to simulation mode first")
     now = utcnow()
     with db() as c:
-        for i in range(payload.count):
-            insert_event(c,"simulation","synthetic",uuid.uuid4().hex,("AWS","Azure","GCP")[i%3],
-                         f"192.0.2.{1+i%20}",("login_attempt","connection","service_interaction")[i%3],
-                         ("ssh","http","ftp")[i%3],iso(now-timedelta(seconds=i)))
+        for provider,ip,kind,service,observed,group in scenario_events(payload.count,payload.scenario,now,payload.seed):
+            insert_event(c,"simulation","exercise-"+group,uuid.uuid4().hex,provider,ip,kind,service,iso(observed))
         audit(c,user["username"],"simulation_generated",mode,str(payload.count))
-    return {"inserted":payload.count,"mode":"simulation"}
+    return {"inserted":payload.count,"mode":"simulation","scenario":payload.scenario}
 
 
 @router.post("/simulation/reset")

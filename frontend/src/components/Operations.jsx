@@ -1,0 +1,9 @@
+export const displayMode = (m)=>({simulation:'Exercise',local:'Local monitoring',cloud:'Cloud monitoring'}[m]||m)
+export const timeText = (value)=>{if(!value)return 'Unknown';const date=new Date(value);return Number.isNaN(date.getTime())?'Unknown':date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+export function Heading({title,description,children}){return <header className="soc-heading"><div><h1>{title}</h1>{description&&<p>{description}</p>}</div>{children&&<div className="soc-actions">{children}</div>}</header>}
+export function Chip({value}){return <span className={'soc-chip '+String(value||'').toLowerCase()}>{String(value||'Unknown').replaceAll('_',' ')}</span>}
+export function Empty({children}){return <div className="soc-empty">{children}</div>}
+export function Metric({icon:Icon,label,value,detail}){return <article className="glass-card soc-metric"><div className="flex justify-between items-center gap-2"><span>{label}</span>{Icon&&<Icon/>}</div><strong>{value??'—'}</strong><small>{detail}</small></article>}
+export function Bars({rows=[]}){const max=Math.max(1,...rows.map(x=>x.count));return rows.length?<div className="grid gap-3">{rows.map(x=><div key={x.label}><div className="flex justify-between gap-2 text-sm mb-1"><span>{x.label.replaceAll('_',' ')}</span><strong>{x.count.toLocaleString()}</strong></div><div className="soc-bar"><div style={{width:(100*x.count/max)+'%'}}/></div></div>)}</div>:<Empty>No observations yet</Empty>}
+export function downloadFile(name,content,type){const a=document.createElement('a');const url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+export const csvCell=(v)=>{let text=String(v??'');if(/^[\s\u0000-\u001f]*[=+\-@]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"'}

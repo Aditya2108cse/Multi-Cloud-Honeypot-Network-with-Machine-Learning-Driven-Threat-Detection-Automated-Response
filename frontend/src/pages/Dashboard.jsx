@@ -1,341 +1,38 @@
 import { useState } from 'react'
-import { motion } from 'framer-motion'
-import {
-  AlertTriangle,
-  GitBranch,
-  ShieldCheck,
-  Globe,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Clock,
-  MapPin,
-  BarChart2,
-  Zap,
-  ArrowRight,
-  Loader2,
-} from 'lucide-react'
-import StatCard from '../components/StatCard'
-import ThreatChart from '../components/ThreatChart'
 import { Link } from 'react-router-dom'
-import { useKPI, useChartData, useRecentAlerts, useTopAttackers } from '../hooks/useApi'
+import { Activity, Users, ShieldAlert, ClipboardCheck, RefreshCw, ArrowRight } from 'lucide-react'
+import { AreaChart,Area,CartesianGrid,XAxis,YAxis,Tooltip,ResponsiveContainer } from 'recharts'
+import { useApiData } from '../hooks/useApi'
+import api from '../services/api'
+import { Heading,Metric,Chip,Bars,Empty,timeText,displayMode } from '../components/Operations'
 
-const Dashboard = () => {
-  const { data: kpiData, loading: kpiLoading, error: kpiError } = useKPI()
-  const [hours, setHours] = useState(24)
-  const { data: chartData, loading: chartLoading, error: chartError } = useChartData(hours)
-  const { data: recentAlerts, loading: alertsLoading, error: alertsError } = useRecentAlerts(10)
-  const { data: topAttackers, loading: attackersLoading, error: attackersError } = useTopAttackers(10)
-  const loading = kpiLoading || alertsLoading || attackersLoading
-  const error = kpiError || chartError || alertsError || attackersError
-  const systemActivity = (recentAlerts || []).slice(0, 4).map(a => ({
-    stage: 'Observed event', description: a.description, time: a.time || 'Unknown time',
-    icon: AlertTriangle, color: 'text-amber-500', bgColor: 'bg-amber-100',
-  }))
-
-  const getSeverityBadge = (severity) => {
-    const badges = {
-      High: 'badge-high',
-      Medium: 'badge-medium',
-      Low: 'badge-low',
-      Critical: 'badge-high',
-    }
-    return badges[severity] || 'badge-medium'
-  }
-
-  const getSeverityIcon = (severity) => {
-    const icons = {
-      High: '🔴',
-      Critical: '🔴',
-      Medium: '🟡',
-      Low: '🟢',
-    }
-    return icons[severity] || '🟡'
-  }
-
-  if (loading) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="flex items-center justify-center h-96"
-      >
-        <Loader2 className="w-10 h-10 text-primary-500 animate-spin" />
-      </motion.div>
-    )
-  }
-
-  const displayKpi = kpiError ? {} : (kpiData || {})
-  const displayAlerts = alertsError ? [] : (recentAlerts || [])
-  const displayAttackers = attackersError ? [] : (topAttackers || [])
-
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      className="space-y-6"
-    >
-      {/* Greeting */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-      >
-        <div>
-          <h1 className="text-3xl lg:text-4xl font-bold text-dark-900">Security overview</h1>
-          <p className="text-dark-500 mt-1 text-lg">Workspace telemetry and security indicators. Dashes indicate unverified metrics.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-primary-50 rounded-lg border border-primary-100">
-            <Zap className="w-4 h-4 text-primary-600" />
-            <span className="text-sm font-medium text-primary-700">Stored event observations</span>
-          </div>
-        </div>
-      </motion.div>
-
-      {error && <div role="alert" className="glass-card p-4 text-amber-700">Some data is unavailable: {error}</div>}
-      {/* KPI Cards */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6"
-      >
-        <StatCard
-          title="Observed Events"
-          value={displayKpi.total_alerts?.toLocaleString() ?? '—'}
-          icon={AlertTriangle}
-          iconColor="text-red-600"
-          bgColor="bg-red-100"
-          delay={0.1}
-        />
-        <StatCard
-          title="Correlated Threats"
-          value={displayKpi.correlated_threats ?? '—'}
-          icon={GitBranch}
-          iconColor="text-amber-600"
-          bgColor="bg-amber-100"
-          delay={0.15}
-        />
-        <StatCard
-          title="Blocked IPs"
-          value={displayKpi.blocked_ips ?? '—'}
-          icon={ShieldCheck}
-          iconColor="text-primary-600"
-          bgColor="bg-primary-100"
-          delay={0.2}
-        />
-        <StatCard
-          title="Active Regions"
-          value={displayKpi.active_regions ?? '—'}
-          icon={Globe}
-          iconColor="text-blue-600"
-          bgColor="bg-blue-100"
-          delay={0.25}
-        />
-      </motion.div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
-        {/* Left Column - Chart & Recent Alerts */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2 }}
-          className="lg:col-span-2 space-y-4 lg:space-y-6"
-        >
-          {/* Threat Activity Chart */}
-          <ThreatChart data={chartError ? [] : chartData} hours={hours} onHoursChange={setHours} loading={chartLoading} />
-          
-          {/* Recent Alerts */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            className="glass-card"
-          >
-            <div className="p-6 border-b border-beige-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5 text-red-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-dark-900">Recent Alerts</h3>
-                  <p className="text-sm text-dark-500">Latest threats detected by honeypots</p>
-                </div>
-              </div>
-              <Link
-                to="/alerts"
-                className="btn-ghost text-sm flex items-center gap-1.5 self-start sm:self-center"
-              >
-                View All
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-            
-            <div className="divide-y divide-beige-200">
-              {displayAlerts.length === 0 ? (
-                <div className="p-8 text-center text-dark-500">
-                  <AlertTriangle className="w-12 h-12 mx-auto text-beige-300 mb-3" />
-                  <p>No recent alerts</p>
-                </div>
-              ) : (
-                displayAlerts.map((alert, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.05 }}
-                    className="p-4 hover:bg-beige-50 transition-colors flex items-center gap-4"
-                  >
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-xl ${getSeverityBadge(alert.severity).replace('border', 'bg-opacity-20')}`}>
-                      {getSeverityIcon(alert.severity)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-mono text-sm font-medium text-dark-900">{alert.ip}</p>
-                      <p className="text-sm text-dark-600 truncate">{alert.description}</p>
-                    </div>
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getSeverityBadge(alert.severity)}`}>
-                      {alert.severity}
-                    </span>
-                    <span className="text-xs text-dark-400 whitespace-nowrap">{alert.time || 'Unknown time'}</span>
-                  </motion.div>
-                ))
-              )}
-            </div>
-          </motion.div>
-        </motion.div>
-
-        {/* Right Column - Top Attackers & System Activity */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.3 }}
-          className="space-y-4 lg:space-y-6"
-        >
-          {/* Observed source IPs */}
-          <div className="glass-card">
-            <div className="p-6 border-b border-beige-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
-                  <MapPin className="w-5 h-5 text-amber-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-dark-900">Observed source IPs</h3>
-                  <p className="text-sm text-dark-500">Most frequently observed sources</p>
-                </div>
-              </div>
-              <Link to="/blocked-ips" className="btn-ghost text-sm hidden sm:flex items-center gap-1.5">
-                View All
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-            
-            <div className="p-6 space-y-4">
-              {displayAttackers.length === 0 ? (
-                <div className="text-center text-dark-500 py-8">
-                  <MapPin className="w-12 h-12 mx-auto text-beige-300 mb-3" />
-                  <p>No attack data available</p>
-                </div>
-              ) : (
-                displayAttackers.map((attacker, index) => (
-                  <motion.div
-                    key={attacker.ip}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.1 + index * 0.08 }}
-                    className="space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-dark-500 w-6 text-center">{index + 1}</span>
-                        <span className="font-mono text-sm font-medium text-dark-900">{attacker.ip}</span>
-                      </div>
-                      <span className="text-sm font-semibold text-dark-900">{attacker.count} events</span>
-                    </div>
-                    <div className="h-2 bg-beige-200 rounded-full overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.min(100, (attacker.count / (displayAttackers[0]?.count || 1)) * 100)}%` }}
-                        transition={{ type: 'spring', damping: 15, stiffness: 100, delay: 0.2 + index * 0.08 }}
-                        className="h-full bg-primary-500 rounded-full"
-                        style={{ '--progress-width': `${Math.min(100, (attacker.count / (displayAttackers[0]?.count || 1)) * 100)}%` }}
-                      />
-                    </div>
-                  </motion.div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* System Activity Timeline */}
-          <div className="glass-card">
-            <div className="p-6 border-b border-beige-200">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
-                  <BarChart2 className="w-5 h-5 text-blue-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-dark-900">System Activity</h3>
-                  <p className="text-sm text-dark-500">Recent observed events; not response confirmation</p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="p-6">
-              <div className="relative">
-                {/* Timeline line */}
-                <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-beige-200" />
-                
-                {systemActivity.length === 0 && <p className="text-sm text-dark-500">No activity available.</p>}
-                {systemActivity.map((activity, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.15 + index * 0.15, duration: 0.4 }}
-                    className="relative pb-8 last:pb-0 pl-14"
-                  >
-                    {/* Timeline dot and icon */}
-                    <div className="absolute left-0 top-0 flex items-center">
-                      <div className={`w-3 h-3 rounded-full ${index === 0 ? 'bg-primary-500' : 'bg-beige-300'} border-2 border-white z-10`} />
-                      <div className={`absolute left-2 w-8 h-8 rounded-full flex items-center justify-center ${activity.bgColor} -ml-2`}>
-                        <activity.icon className={`w-4 h-4 ${activity.color}`} />
-                      </div>
-                    </div>
-                    
-                    {/* Connecting line animation for active step */}
-                    {index === 0 && (
-                      <motion.div
-                        initial={{ height: 0 }}
-                        animate={{ height: '100%' }}
-                        transition={{ delay: 0.5, duration: 0.8 }}
-                        className="absolute left-5.5 top-full w-0.5 bg-primary-500"
-                        style={{ height: 'calc(100% + 1.5rem)' }}
-                      />
-                    )}
-                    
-                    {/* Content */}
-                    <div className="glass-card p-4 hover:shadow-md transition-shadow">
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <h4 className="font-semibold text-dark-900">{activity.stage}</h4>
-                          <p className="text-sm text-dark-600 mt-0.5">{activity.description}</p>
-                        </div>
-                        <span className="text-xs text-dark-400 whitespace-nowrap mt-1">{activity.time}</span>
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    </motion.div>
-  )
+export default function Dashboard(){
+  const [hours,setHours]=useState(24)
+  const {data:d,loading,error,refetch}=useApiData(()=>api.getOverview(hours),[hours])
+  const incidentCount=Object.values(d?.incident_counts||{}).reduce((a,b)=>a+b,0)
+  return <section className="soc-page">
+    <Heading title="Security overview" description="Monitor sensor observations, behavioral evidence and incident review from one workspace."><select aria-label="Observation range" value={hours} onChange={e=>setHours(+e.target.value)}><option value={1}>Last hour</option><option value={6}>Last 6 hours</option><option value={24}>Last 24 hours</option><option value={168}>Last 7 days</option></select><button className="btn-secondary" onClick={refetch}><RefreshCw size={15}/><span className="sr-only">Refresh</span></button></Heading>
+    {error&&<p role="alert" className="glass-card p-3">{error}</p>}
+    {loading&&!d&&<p role="status">Loading telemetry…</p>}
+    {d&&<><div className="soc-metrics">
+      <Metric icon={Activity} label="Observed events" value={d.events.toLocaleString()} detail={displayMode(d.mode)+' · selected period'}/>
+      <Metric icon={Users} label="Unique sources" value={d.sources.toLocaleString()} detail="Distinct observed IP addresses"/>
+      <Metric icon={ShieldAlert} label="Flagged sources" value={d.findings} detail={(d.severity.high||0)+' high risk · last 15 min'}/>
+      <Metric icon={ClipboardCheck} label="Review plans" value={incidentCount} detail={(d.incident_counts.pending||0)+' awaiting review · all time'}/>
+    </div>
+    <div className="soc-columns">
+      <article className="glass-card soc-card"><div className="flex items-center justify-between gap-2"><div><h2>Observed activity</h2><p className="muted">Hourly event volume · local time</p></div><Chip value={d.mode==='simulation'?'Exercise data':'Sensor data'}/></div>
+        <div style={{width:'100%',height:255,minWidth:0}}><ResponsiveContainer width="100%" height="100%"><AreaChart data={d.timeline} margin={{left:0,right:10,top:10,bottom:0}}><defs><linearGradient id="activityFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#159a8c" stopOpacity={.35}/><stop offset="100%" stopColor="#159a8c" stopOpacity={.02}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)"/><XAxis dataKey="time" tickFormatter={v=>new Date(v).toLocaleString(undefined,{hour:'2-digit',day:'numeric',month:'short'})} minTickGap={36} tick={{fontSize:11,fill:'var(--muted)'}}/><YAxis allowDecimals={false} width={35} tick={{fontSize:11,fill:'var(--muted)'}}/><Tooltip labelFormatter={timeText} contentStyle={{background:'var(--surface)',color:'var(--ink)',border:'1px solid var(--line)',borderRadius:8}}/><Area type="monotone" dataKey="events" stroke="#159a8c" strokeWidth={2.5} fill="url(#activityFill)" isAnimationActive={false}/></AreaChart></ResponsiveContainer></div>
+      </article>
+      <article className="glass-card soc-card"><div><h2>Provider distribution</h2><p className="muted">Providers recorded in selected-period events, not provisioned regions</p></div><Bars rows={d.providers}/><div className="border-t pt-3 flex justify-between text-sm"><span>Registered active credentials</span><strong>{d.mode==='simulation'?'Not applicable':d.registered_sensors}</strong></div></article>
+    </div>
+    <div className="soc-columns">
+      <article className="glass-card soc-card"><div className="flex justify-between gap-2"><div><h2>Priority findings</h2><p className="muted">Source-level heuristic risk · last 15 minutes</p></div><Link to="/detections" className="text-primary-700 text-sm inline-flex items-center gap-1">View all <ArrowRight size={15}/></Link></div>
+      {d.top_findings.length?<div className="grid gap-2">{d.top_findings.map(f=><div key={f.ip} className="border rounded-lg p-3 grid gap-2"><div className="flex justify-between flex-wrap gap-2"><code>{f.ip}</code><Chip value={f.severity}/></div><p className="text-sm">{f.reasons.join(' · ')}</p><div className="flex items-center gap-3"><div className="soc-bar flex-1"><div style={{width:f.score+'%'}}/></div><span className="text-sm">{f.score}/100</span></div></div>)}</div>:<Empty>No flagged source in the last 15 minutes.</Empty>}
+      <p className="muted">Historical baseline: {d.baseline.status} ({d.baseline.sample_count} samples). {d.analysis_truncated?'Analysis cap reached.':''}</p></article>
+      <article className="glass-card soc-card"><h2>Observed services</h2><Bars rows={d.services}/><h2>Incident review</h2><Bars rows={Object.entries(d.incident_counts).map(([label,count])=>({label,count}))}/><Link to="/incidents" className="text-primary-700 text-sm">Open incident workflow →</Link></article>
+    </div>
+    <article className="glass-card soc-card"><div className="flex justify-between"><h2>Recent observations</h2><Link to="/alerts" className="text-primary-700 text-sm">Explore events →</Link></div><div className="soc-table-wrap"><table className="soc-table"><thead><tr><th>Source IP</th><th>Observation</th><th>Provider</th><th>Service</th><th>Observed</th></tr></thead><tbody>{d.recent.map((x,i)=><tr key={i}><td><code>{x.source_ip}</code></td><td>{x.event_type.replaceAll('_',' ')}</td><td><Chip value={x.provider}/></td><td>{x.service}</td><td><time dateTime={x.observed_at}>{timeText(x.observed_at)}</time></td></tr>)}</tbody></table></div>{!d.recent.length&&<Empty>No events in this period. Connect a sensor or start an exercise.</Empty>}</article>
+    <p className="muted">Updated {timeText(d.as_of)} · Firewall enforcement is not verified.</p></>}
+  </section>
 }
-
-export default Dashboard
