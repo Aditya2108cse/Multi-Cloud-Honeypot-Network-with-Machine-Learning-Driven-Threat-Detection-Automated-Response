@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   AlertTriangle,
@@ -21,80 +21,17 @@ import { Link } from 'react-router-dom'
 import { useKPI, useChartData, useRecentAlerts, useTopAttackers } from '../hooks/useApi'
 
 const Dashboard = () => {
-  const { data: kpiData, loading: kpiLoading } = useKPI()
-  const { data: chartData, loading: chartLoading } = useChartData(24)
-  const { data: recentAlerts, loading: alertsLoading } = useRecentAlerts(10)
-  const { data: topAttackers, loading: attackersLoading } = useTopAttackers(10)
-  const [systemActivity, setSystemActivity] = useState([])
-  const loading = kpiLoading || chartLoading || alertsLoading || attackersLoading
-
-  useEffect(() => {
-    // Generate system activity based on alerts
-    if (recentAlerts.length > 0) {
-      generateSystemActivity()
-    }
-  }, [recentAlerts])
-
-  const generateSystemActivity = () => {
-    const activities = [
-      { stage: 'Alert Generated', icon: AlertTriangle, color: 'text-red-500', bgColor: 'bg-red-100' },
-      { stage: 'Threat Correlated', icon: GitBranch, color: 'text-amber-500', bgColor: 'bg-amber-100' },
-      { stage: 'IP Blocked', icon: ShieldCheck, color: 'text-primary-600', bgColor: 'bg-primary-100' },
-      { stage: 'Threat Exported', icon: Globe, color: 'text-blue-500', bgColor: 'bg-blue-100' },
-    ]
-    
-    const descriptions = [
-      'Multiple failed logins detected from 185.234.219.8',
-      'Matched with known attack pattern (SQL Injection)',
-      '185.234.219.8 blocked on all platforms (AWS, Azure, GCP)',
-      'Sent to cloud platforms (AWS, Azure, GCP)',
-    ]
-    
-    const times = ['2m ago', '3m ago', '4m ago', '5m ago']
-    
-    const activity = activities.map((item, index) => ({
-      ...item,
-      description: descriptions[index] || 'Processing...',
-      time: times[index] || 'Just now',
-    }))
-    
-    setSystemActivity(activity)
-  }
-
-  const setMockData = () => {
-    // Mock chart data
-    const now = new Date()
-    const mockChartData = []
-    for (let i = 23; i >= 0; i--) {
-      const hour = new Date(now.getTime() - i * 60 * 60 * 1000)
-      mockChartData.push({
-        time: hour.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-        alerts: Math.round(20 + Math.sin(i * 0.3) * 15 + Math.random() * 10),
-        correlated_threats: Math.round(5 + Math.sin(i * 0.5) * 3 + Math.random() * 5),
-      })
-    }
-    setChartData(mockChartData)
-    
-    // Mock alerts
-    setRecentAlerts([
-      { severity: 'High', ip: '192.168.1.100', description: 'Multiple failed logins detected', time: '2m ago' },
-      { severity: 'Medium', ip: '185.234.219.8', description: 'SQL Injection Attempt', time: '5m ago' },
-      { severity: 'High', ip: '203.0.113.45', description: 'Port scanning detected', time: '8m ago' },
-      { severity: 'Low', ip: '198.51.100.23', description: 'Suspicious activity blocked', time: '12m ago' },
-      { severity: 'High', ip: '185.234.219.8', description: 'Credential stuffing attack', time: '15m ago' },
-    ])
-    
-    // Mock top attackers
-    setTopAttackers([
-      { ip: '185.234.219.8', count: 128 },
-      { ip: '203.0.113.45', count: 96 },
-      { ip: '192.168.1.100', count: 74 },
-      { ip: '198.51.100.23', count: 42 },
-      { ip: '203.0.113.99', count: 31 },
-    ])
-    
-    generateSystemActivity()
-  }
+  const { data: kpiData, loading: kpiLoading, error: kpiError } = useKPI()
+  const [hours, setHours] = useState(24)
+  const { data: chartData, loading: chartLoading, error: chartError } = useChartData(hours)
+  const { data: recentAlerts, loading: alertsLoading, error: alertsError } = useRecentAlerts(10)
+  const { data: topAttackers, loading: attackersLoading, error: attackersError } = useTopAttackers(10)
+  const loading = kpiLoading || alertsLoading || attackersLoading
+  const error = kpiError || chartError || alertsError || attackersError
+  const systemActivity = (recentAlerts || []).slice(0, 4).map(a => ({
+    stage: 'Observed event', description: a.description, time: a.time || 'Unknown time',
+    icon: AlertTriangle, color: 'text-amber-500', bgColor: 'bg-amber-100',
+  }))
 
   const getSeverityBadge = (severity) => {
     const badges = {
@@ -128,23 +65,9 @@ const Dashboard = () => {
     )
   }
 
-  // Default values if API fails
-  const displayKpi = kpiData || { total_alerts: 1248, correlated_threats: 86, blocked_ips: 43, active_regions: 12 }
-  const displayChartData = chartData && chartData.length > 0 ? chartData : null
-  const displayAlerts = recentAlerts && recentAlerts.length > 0 ? recentAlerts : [
-    { severity: 'High', ip: '192.168.1.100', description: 'Multiple failed logins detected', time: '2m ago' },
-    { severity: 'Medium', ip: '185.234.219.8', description: 'SQL Injection Attempt', time: '5m ago' },
-    { severity: 'High', ip: '203.0.113.45', description: 'Port scanning detected', time: '8m ago' },
-    { severity: 'Low', ip: '198.51.100.23', description: 'Suspicious activity blocked', time: '12m ago' },
-    { severity: 'High', ip: '185.234.219.8', description: 'Credential stuffing attack', time: '15m ago' },
-  ]
-  const displayAttackers = topAttackers && topAttackers.length > 0 ? topAttackers : [
-    { ip: '185.234.219.8', count: 128 },
-    { ip: '203.0.113.45', count: 96 },
-    { ip: '192.168.1.100', count: 74 },
-    { ip: '198.51.100.23', count: 42 },
-    { ip: '203.0.113.99', count: 31 },
-  ]
+  const displayKpi = kpiError ? {} : (kpiData || {})
+  const displayAlerts = alertsError ? [] : (recentAlerts || [])
+  const displayAttackers = attackersError ? [] : (topAttackers || [])
 
   return (
     <motion.div
@@ -161,17 +84,18 @@ const Dashboard = () => {
         className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
       >
         <div>
-          <h1 className="text-3xl lg:text-4xl font-bold text-dark-900">Good Morning, Admin 👋</h1>
-          <p className="text-dark-500 mt-1 text-lg">Here&apos;s what&apos;s happening in your infrastructure today.</p>
+          <h1 className="text-3xl lg:text-4xl font-bold text-dark-900">Security overview</h1>
+          <p className="text-dark-500 mt-1 text-lg">Observed log and export data. Dashes indicate unavailable or unverified metrics.</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-primary-50 rounded-lg border border-primary-100">
             <Zap className="w-4 h-4 text-primary-600" />
-            <span className="text-sm font-medium text-primary-700">Live Monitoring Active</span>
+            <span className="text-sm font-medium text-primary-700">Observed event data (not a live stream)</span>
           </div>
         </div>
       </motion.div>
 
+      {error && <div role="alert" className="glass-card p-4 text-amber-700">Some data is unavailable: {error}</div>}
       {/* KPI Cards */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -181,9 +105,7 @@ const Dashboard = () => {
       >
         <StatCard
           title="Total Alerts"
-          value={displayKpi.total_alerts.toLocaleString()}
-          change={12.5}
-          changeLabel="from yesterday"
+          value={displayKpi.total_alerts?.toLocaleString() ?? '—'}
           icon={AlertTriangle}
           iconColor="text-red-600"
           bgColor="bg-red-100"
@@ -191,9 +113,7 @@ const Dashboard = () => {
         />
         <StatCard
           title="Correlated Threats"
-          value={displayKpi.correlated_threats}
-          change={8.2}
-          changeLabel="from yesterday"
+          value={displayKpi.correlated_threats ?? '—'}
           icon={GitBranch}
           iconColor="text-amber-600"
           bgColor="bg-amber-100"
@@ -201,9 +121,7 @@ const Dashboard = () => {
         />
         <StatCard
           title="Blocked IPs"
-          value={displayKpi.blocked_ips}
-          change={5.7}
-          changeLabel="from yesterday"
+          value={displayKpi.blocked_ips ?? '—'}
           icon={ShieldCheck}
           iconColor="text-primary-600"
           bgColor="bg-primary-100"
@@ -211,9 +129,7 @@ const Dashboard = () => {
         />
         <StatCard
           title="Active Regions"
-          value={displayKpi.active_regions}
-          change={2}
-          changeLabel="new regions"
+          value={displayKpi.active_regions ?? '—'}
           icon={Globe}
           iconColor="text-blue-600"
           bgColor="bg-blue-100"
@@ -231,7 +147,7 @@ const Dashboard = () => {
           className="lg:col-span-2 space-y-4 lg:space-y-6"
         >
           {/* Threat Activity Chart */}
-          <ThreatChart data={chartData} />
+          <ThreatChart data={chartError ? [] : chartData} hours={hours} onHoursChange={setHours} loading={chartLoading} />
           
           {/* Recent Alerts */}
           <motion.div
@@ -284,7 +200,7 @@ const Dashboard = () => {
                     <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getSeverityBadge(alert.severity)}`}>
                       {alert.severity}
                     </span>
-                    <span className="text-xs text-dark-400 whitespace-nowrap">{alert.time}</span>
+                    <span className="text-xs text-dark-400 whitespace-nowrap">{alert.time || 'Unknown time'}</span>
                   </motion.div>
                 ))
               )}
@@ -299,7 +215,7 @@ const Dashboard = () => {
           transition={{ duration: 0.5, delay: 0.3 }}
           className="space-y-4 lg:space-y-6"
         >
-          {/* Top Attacking IPs */}
+          {/* Observed source IPs */}
           <div className="glass-card">
             <div className="p-6 border-b border-beige-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -307,8 +223,8 @@ const Dashboard = () => {
                   <MapPin className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold text-dark-900">Top Attacking IPs</h3>
-                  <p className="text-sm text-dark-500">Most active threat sources</p>
+                  <h3 className="text-lg font-semibold text-dark-900">Observed source IPs</h3>
+                  <p className="text-sm text-dark-500">Most frequently observed sources</p>
                 </div>
               </div>
               <Link to="/blocked-ips" className="btn-ghost text-sm hidden sm:flex items-center gap-1.5">
@@ -337,7 +253,7 @@ const Dashboard = () => {
                         <span className="text-sm font-medium text-dark-500 w-6 text-center">{index + 1}</span>
                         <span className="font-mono text-sm font-medium text-dark-900">{attacker.ip}</span>
                       </div>
-                      <span className="text-sm font-semibold text-dark-900">{attacker.count} attacks</span>
+                      <span className="text-sm font-semibold text-dark-900">{attacker.count} events</span>
                     </div>
                     <div className="h-2 bg-beige-200 rounded-full overflow-hidden">
                       <motion.div
@@ -363,7 +279,7 @@ const Dashboard = () => {
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-dark-900">System Activity</h3>
-                  <p className="text-sm text-dark-500">Automated response pipeline</p>
+                  <p className="text-sm text-dark-500">Recent observed events; not response confirmation</p>
                 </div>
               </div>
             </div>
@@ -373,9 +289,10 @@ const Dashboard = () => {
                 {/* Timeline line */}
                 <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-beige-200" />
                 
+                {systemActivity.length === 0 && <p className="text-sm text-dark-500">No activity available.</p>}
                 {systemActivity.map((activity, index) => (
                   <motion.div
-                    key={activity.stage}
+                    key={index}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.15 + index * 0.15, duration: 0.4 }}

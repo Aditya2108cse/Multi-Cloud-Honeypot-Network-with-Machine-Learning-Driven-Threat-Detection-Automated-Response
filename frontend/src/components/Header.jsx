@@ -22,13 +22,8 @@ const Header = ({ onMenuClick, sidebarOpen, onToggleSidebar }) => {
   const notificationsRef = useRef(null)
   const profileRef = useRef(null)
 
-  // Notifications data
-  const notifications = [
-    { id: 1, title: 'New correlated threat detected', description: 'IP 185.234.219.8 matched attack pattern', time: '2m ago', unread: true },
-    { id: 2, title: 'IP blocked across all clouds', description: '192.168.1.100 blocked on AWS, Azure, GCP', time: '5m ago', unread: true },
-    { id: 3, title: 'Correlation completed', description: 'Found 3 new correlated threats in last run', time: '15m ago', unread: false },
-    { id: 4, title: 'System health check passed', description: 'All cloud CLIs operational', time: '1h ago', unread: false },
-  ]
+  // Notification service is not connected yet; never invent alerts.
+  const notifications = []
 
   // Click outside handlers
   useEffect(() => {

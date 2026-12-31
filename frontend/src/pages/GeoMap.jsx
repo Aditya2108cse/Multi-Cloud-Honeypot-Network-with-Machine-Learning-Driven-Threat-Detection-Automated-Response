@@ -200,25 +200,14 @@ const GeoMap = () => {
     fetchAttacks()
   }, [])
 
-  const fetchAttacks = async () => {
-    try {
-      const res = await fetch('http://localhost:8000/api/top-attackers?limit=20')
-      if (res.ok) {
-        const data = await res.json()
-        setAttacks(data)
-      } else {
-        setMockAttacks()
-      }
-    } catch {
-      setMockAttacks()
-    } finally {
-      setLoading(false)
-    }
+  const fetchAttacks = () => {
+    setMockAttacks()
+    setLoading(false)
   }
 
   const setMockAttacks = () => {
     setAttacks([
-      { ip: '185.234.219.8', count: 128 },
+      { ip: '192.0.2.8', count: 128 },
       { ip: '203.0.113.45', count: 96 },
       { ip: '192.168.1.100', count: 74 },
       { ip: '198.51.100.23', count: 42 },
@@ -246,13 +235,13 @@ const GeoMap = () => {
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-dark-900">Attack Map (Live)</h1>
-          <p className="text-dark-500 mt-1">Real-time visualization of honeypot attacks and threat origins</p>
+          <h1 className="text-3xl font-bold text-dark-900">Attack Map (Simulation)</h1>
+          <p className="text-dark-500 mt-1">Illustrative positions and simulated events; no attacker attribution</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-primary-50 rounded-lg border border-primary-100">
             <Zap className="w-4 h-4 text-primary-600" />
-            <span className="text-sm font-medium text-primary-700">Live Data</span>
+            <span className="text-sm font-medium text-primary-700">Simulated data</span>
           </div>
         </div>
       </div>

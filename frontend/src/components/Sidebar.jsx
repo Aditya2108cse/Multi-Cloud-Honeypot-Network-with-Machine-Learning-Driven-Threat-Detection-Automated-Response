@@ -22,37 +22,6 @@ const Sidebar = ({
   location 
 }) => {
   const [showCollapsed, setShowCollapsed] = useState(false)
-  const [chartData, setChartData] = useState([10, 15, 13, 17, 14, 18, 16, 20, 18, 22, 20, 24])
-
-  // Animate the mini chart
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setChartData(prev => {
-        const newData = [...prev.slice(1)]
-        const last = prev[prev.length - 1]
-        const variance = (Math.random() - 0.5) * 4
-        newData.push(Math.max(5, Math.min(30, last + variance)))
-        return newData
-      })
-    }, 3000)
-    return () => clearInterval(interval)
-  }, [])
-
-  const MiniChart = () => (
-    <svg width="100" height="30" viewBox="0 0 100 30">
-      <polyline
-        fill="none"
-        stroke="#67B86B"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={chartData.map((value, index) => 
-          `${(index / (chartData.length - 1)) * 100},${30 - (value / 30) * 25}`
-        ).join(' ')}
-      />
-    </svg>
-  )
-
   const statusColor = systemStatus.status === 'operational' ? 'text-primary-600' : 'text-amber-600'
   const statusDot = systemStatus.status === 'operational' ? 'bg-primary-500' : 'bg-amber-500'
 
@@ -241,7 +210,7 @@ const Sidebar = ({
                   </span>
                 </div>
                 <div className="text-xs text-dark-500 mb-3">{systemStatus.message}</div>
-                <MiniChart />
+                
               </div>
 
               {/* Security Quote */}

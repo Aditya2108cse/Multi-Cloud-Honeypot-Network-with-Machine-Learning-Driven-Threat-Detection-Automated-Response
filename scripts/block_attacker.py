@@ -203,18 +203,22 @@ def main() -> int:
     load_conf()
     log.info("Loaded /etc/auto-block.conf" if Path("/etc/auto-block.conf").is_file() else "No /etc/auto-block.conf - continuing with env vars")
 
-    dry_run = env_flag("DRY_RUN")
+    dry_run = env_flag("DRY_RUN", "1")
+    if not dry_run and not env_flag("SENTINEL_ALLOW_LIVE_BLOCK"):
+        log.warning("Live blocking disabled; explicit operator authorization is required.")
+        return 2
+    export_file = Path(os.environ.get("EXPORT_FILE", str(EXPORT_FILE)))
 
     aws_bin = which("aws") or ""
     az_bin = which("az") or ""
     gcloud_bin = which("gcloud") or ""
     log.info(f"CLI checks: aws={aws_bin or 'no'}, az={az_bin or 'no'}, gcloud={gcloud_bin or 'no'}")
 
-    if not EXPORT_FILE.is_file() or not os.access(EXPORT_FILE, os.R_OK):
+    if not export_file.is_file() or not os.access(export_file, os.R_OK):
         log.info(f"ERROR: export file not found or unreadable: {EXPORT_FILE}")
         return 1
 
-    for raw_line in EXPORT_FILE.read_text().splitlines():
+    for raw_line in export_file.read_text().splitlines():
         if not raw_line.strip():
             continue
         parts = raw_line.split("\t")
@@ -240,4 +244,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 

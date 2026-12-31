@@ -1,3 +1,4 @@
+import api from '../services/api'
 import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -18,7 +19,7 @@ const AIAssistant = () => {
     {
       id: 1,
       type: 'assistant',
-      content: "Hi Admin! 👋\n\nI'm here to help you monitor and secure your infrastructure. What would you like to know?",
+      content: "Local rule-based assistant. I can summarize available event data and explain general defensive practices. No AI service is connected.",
       timestamp: new Date(),
     }
   ])
@@ -26,16 +27,7 @@ const AIAssistant = () => {
   const [isTyping, setIsTyping] = useState(false)
   const messagesEndRef = useRef(null)
   const panelRef = useRef(null)
-  const floatAnimation = useRef(0)
-
-  // Floating animation
-  useEffect(() => {
-    const animate = () => {
-      floatAnimation.current = requestAnimationFrame(animate)
-    }
-    animate()
-    return () => cancelAnimationFrame(floatAnimation.current)
-  }, [])
+  
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -46,8 +38,8 @@ const AIAssistant = () => {
   }, [messages])
 
   const quickActions = [
-    { label: 'Show me critical threats', icon: AlertTriangle },
-    { label: 'Generate security report', icon: FileText },
+    { label: 'Show threat summary', icon: AlertTriangle },
+    { label: 'Show security summary', icon: FileText },
     { label: "What's new today?", icon: Calendar },
   ]
 
@@ -67,30 +59,25 @@ const AIAssistant = () => {
     setInput('')
     setIsTyping(true)
 
-    // Simulate AI response
-    setTimeout(() => {
-      let response = ""
-      
-      if (userInput.toLowerCase().includes('critical') || userInput.toLowerCase().includes('threat')) {
-        response = "Based on the latest correlation data, I've identified **3 critical threats** requiring immediate attention:\n\n1. **185.234.219.8** - SQL Injection & brute force (128 events)\n2. **203.0.113.45** - Port scanning & lateral movement (96 events)\n3. **192.168.1.100** - Credential stuffing attack (74 events)\n\nAll three IPs have been automatically blocked across AWS, Azure, and GCP. Would you like me to generate a detailed incident report?"
-      } else if (userInput.toLowerCase().includes('report')) {
-        response = "I've generated a **Security Summary Report** for the last 24 hours:\n\n---\n**Threat Activity Overview**\n• Total Alerts: 1,248 (+12.5%)\n• Correlated Threats: 86 (+8.2%)\n• IPs Blocked: 43 (+5.7%)\n• Active Regions: 12\n\n**Top Attack Vectors**\n1. SSH Brute Force (42%)\n2. Web App Attacks (28%)\n3. Port Scanning (18%)\n4. Credential Stuffing (12%)\n\n**Recommendations**\n• Review whitelist for 192.168.1.0/24\n• Consider geo-blocking for high-risk regions\n• Schedule automated correlation tuning"
-      } else if (userInput.toLowerCase().includes('new') || userInput.toLowerCase().includes('today')) {
-        response = "Here's what's new in the last 24 hours:\n\n🔔 **New Correlated Threats**: 8 (3 critical, 3 high, 2 medium)\n🔒 **Newly Blocked IPs**: 5 across all cloud platforms\n📊 **Alert Volume**: Increased 12.5% from yesterday\n🌍 **New Attack Regions**: 2 (APAC, LATAM)\n⚡ **Automated Responses**: 23 blocks executed\n\nThe system is operating normally. All cloud CLIs are responsive and firewall rules are synchronized."
+    let response
+    try {
+      const query = userInput.toLowerCase()
+      if (/report|critical|threat|today|new|status/.test(query)) {
+        const kpi = await api.getKPI()
+        const value = v => v == null ? 'Unavailable' : String(v)
+        response = 'Observed log summary (not classified by ML):\n'
+          + 'Events: ' + value(kpi.total_alerts) + '\n'
+          + 'Exported IPs: ' + value(kpi.correlated_threats) + '\n'
+          + 'Verified block total: ' + value(kpi.blocked_ips) + '\n'
+          + 'Review the Alerts and Provider Checks pages for details. Historical time windows and confirmed severity are not available yet.'
       } else {
-        response = "I understand you're asking about: \"" + userInput + "\"\n\nAs your AI Security Assistant, I can help you with:\n\n• **Threat Analysis** - Investigate specific IPs or attack patterns\n• **Report Generation** - Create executive or technical security reports\n• **System Status** - Check health of cloud integrations\n• **Configuration** - Guidance on tuning correlation thresholds\n• **Incident Response** - Walk through containment procedures\n\nWhat would you like to explore?"
+        response = 'General defensive guidance: review the event evidence, verify the source using authorized monitoring, and consult your administrator before changing firewall rules. Ask for a threat summary or status to view available operational data.'
       }
-
-      const assistantMessage = {
-        id: Date.now() + 1,
-        type: 'assistant',
-        content: response,
-        timestamp: new Date(),
-      }
-
-      setMessages(prev => [...prev, assistantMessage])
-      setIsTyping(false)
-    }, 1500)
+    } catch (err) {
+      response = 'Operational data unavailable: ' + err.message
+    }
+    setMessages(prev => [...prev, { id: Date.now() + 1, type: 'assistant', content: response, timestamp: new Date() }])
+    setIsTyping(false)
   }
 
   if (minimized) {
@@ -132,7 +119,7 @@ const AIAssistant = () => {
                   <Bot className="w-5 h-5 text-primary-600" />
                 </motion.div>
                 <div>
-                  <p className="font-semibold text-dark-900">AI Security Assistant</p>
+                  <p className="font-semibold text-dark-900">Local Security Assistant</p>
                   <div className="flex items-center gap-1.5 text-xs">
                     <motion.span
                       animate={{ scale: [1, 1.3, 1] }}
