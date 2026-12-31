@@ -33,6 +33,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import socket
@@ -78,16 +79,15 @@ def coalesce_src_ip(record: dict) -> Optional[str]:
 
 
 def parse_event_time(record: dict) -> Optional[datetime]:
-    """Parse OpenCanary's utc_time field (falls back to 'now' if unparseable)."""
-    raw = record.get("utc_time") or record.get("local_time")
-    if not raw:
+    """Parse a valid UTC timestamp; never guess missing event times."""
+    raw = record.get("utc_time")
+    if not isinstance(raw, str):
         return None
-    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return datetime.strptime(raw, fmt).replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-    return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+    except ValueError:
+        return None
 
 
 def iter_records(log_file: Path) -> Iterable[dict]:
@@ -101,25 +101,31 @@ def iter_records(log_file: Path) -> Iterable[dict]:
             if not line:
                 continue
             try:
-                yield json.loads(line)
+                record = json.loads(line)
+                if isinstance(record, dict):
+                    yield record
             except json.JSONDecodeError:
                 continue
 
 
 def correlate(log_file: Path, window_minutes: int, threshold: int) -> list[str]:
-    """Return the list of source IPs whose event count crosses the threshold
-    within the trailing `window_minutes`. Events with no parseable timestamp
-    are still counted (treated as within-window), matching a permissive
-    real-time correlation rather than silently dropping them."""
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+    """Return valid IPv4 sources with enough timestamped events in the window."""
+    if window_minutes <= 0 or threshold <= 0:
+        raise ValueError("Window and threshold must be positive")
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(minutes=window_minutes)
     counts: Counter[str] = Counter()
 
     for record in iter_records(log_file):
         ip = coalesce_src_ip(record)
+        try:
+            ip = str(ipaddress.IPv4Address(ip)) if isinstance(ip, str) else None
+        except ValueError:
+            continue
         if not ip:
             continue
         event_time = parse_event_time(record)
-        if event_time is not None and event_time < cutoff:
+        if event_time is None or not cutoff <= event_time <= now:
             continue
         counts[ip] += 1
 
@@ -127,12 +133,12 @@ def correlate(log_file: Path, window_minutes: int, threshold: int) -> list[str]:
 
 
 def write_export(ips: list[str], export_file: Path, cloud_label: str, dry_run: bool) -> None:
-    export_file.parent.mkdir(parents=True, exist_ok=True)
-
     if dry_run:
         for ip in ips:
             log.info(f"(dry-run) Would export: {ip}\t{cloud_label}")
         return
+
+    export_file.parent.mkdir(parents=True, exist_ok=True)
 
     # Merge with any IPs already pending export rather than clobbering them,
     # so a fast re-run doesn't erase entries block_attacker.py hasn't consumed yet.
@@ -157,6 +163,9 @@ def run_once(args: argparse.Namespace) -> int:
     threshold = int(os.environ.get("CORRELATION_THRESHOLD", "3"))
     cloud_label = guess_cloud_label()
 
+    if not log_file.is_file() or not os.access(log_file, os.R_OK):
+        log.warning("OpenCanary log is missing or unreadable; no export written.")
+        return 1
     matches = correlate(log_file, window, threshold)
     log.info(f"Evaluated {log_file} (window={window}m, threshold={threshold}): {len(matches)} IP(s) over threshold")
 
@@ -188,3 +197,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

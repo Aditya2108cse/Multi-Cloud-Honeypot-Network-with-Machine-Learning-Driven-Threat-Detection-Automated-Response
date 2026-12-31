@@ -1,0 +1,8 @@
+.git
+**/node_modules
+**/__pycache__
+**/dist
+backend/data
+*.sqlite3*
+.env*
+*.log

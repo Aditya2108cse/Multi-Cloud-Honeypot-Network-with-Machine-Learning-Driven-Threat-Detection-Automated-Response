@@ -13,6 +13,7 @@ Python port of multicloud_block_status.sh. Behavior preserved:
 from __future__ import annotations
 
 import sys
+import ipaddress
 
 from common import load_conf, run, which
 import os
@@ -29,7 +30,10 @@ def check_aws(aws_bin: str, ip: str) -> None:
         "--region", region, "--prefix-list-id", pl_id,
         "--query", f"Entries[?Cidr=='{ip}/32']", "--output", "text",
     ])
-    if ip in (proc.stdout or ""):
+    if proc.returncode != 0:
+        print(f"AWS:   {ip}/32 UNKNOWN (query failed)")
+        return
+    if f"{ip}/32" in (proc.stdout or "").split():
         print(f"AWS:   {ip}/32 BLOCKED (pl={pl_id})")
     else:
         print(f"AWS:   {ip}/32 NOT BLOCKED (pl={pl_id})")
@@ -61,8 +65,11 @@ def check_azure(az_bin: str, ip: str) -> None:
         "--resource-group", rg, "--nsg-name", nsg, "--name", scaled,
         "--query", "sourceAddressPrefixes", "-o", "tsv",
     ])
+    if src_proc.returncode != 0:
+        print(f"Azure: {ip}/32 UNKNOWN (rule lookup failed)")
+        return
     src = (src_proc.stdout or "").strip()
-    if src and f"{ip}/32" in src:
+    if f"{ip}/32" in src.split():
         print(f"Azure: {ip}/32 BLOCKED (rule={scaled})")
     else:
         print(f"Azure: {ip}/32 NOT BLOCKED (NSG={nsg})")
@@ -78,8 +85,11 @@ def check_gcp(gcloud_bin: str, ip: str) -> None:
         gcloud_bin, "compute", "firewall-rules", "describe", rule,
         f"--project={project_id}", "--format=value(sourceRanges)",
     ])
+    if src_proc.returncode != 0:
+        print(f"GCP:   {ip}/32 UNKNOWN (rule lookup failed)")
+        return
     src = (src_proc.stdout or "").strip()
-    if src and f"{ip}/32" in src:
+    if f"{ip}/32" in src.replace(";", " ").replace(",", " ").split():
         prio_proc = run([
             gcloud_bin, "compute", "firewall-rules", "describe", rule,
             f"--project={project_id}", "--format=value(priority)",
@@ -94,7 +104,11 @@ def main() -> int:
     if len(sys.argv) != 2:
         print(f"Usage: {sys.argv[0]} <ip>", file=sys.stderr)
         return 1
-    ip = sys.argv[1]
+    try:
+        ip = str(ipaddress.IPv4Address(sys.argv[1]))
+    except ValueError:
+        print("A valid IPv4 address is required", file=sys.stderr)
+        return 1
 
     load_conf()
 
@@ -112,3 +126,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

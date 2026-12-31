@@ -18,6 +18,7 @@ supports Azure service-principal login via AZURE_CLIENT_ID / AZURE_CLIENT_SECRET
 from __future__ import annotations
 
 import os
+import ipaddress
 import sys
 from pathlib import Path
 
@@ -65,6 +66,11 @@ def azure_ensure_and_append(az_bin: str, ip: str, dry_run: bool) -> None:
     nsg = os.environ.get("AZURE_NSG", "")
     new_prefix = f"{ip}/32"
 
+    # A dry run must never create rules, update rules, or perform login.
+    if dry_run:
+        log.info(f"[Azure] (dry-run) Would ensure {AZURE_RULE_NAME} includes {new_prefix}")
+        return
+
     azure_login_if_needed(az_bin)
 
     existing = azure_existing_prefixes(az_bin, rg, nsg, AZURE_RULE_NAME)
@@ -104,10 +110,6 @@ def azure_ensure_and_append(az_bin: str, ip: str, dry_run: bool) -> None:
 
     merged = sorted(set(existing) | {new_prefix})
     if not merged:
-        return
-
-    if dry_run:
-        log.info(f"[Azure] (dry-run) Would update {AZURE_RULE_NAME} to: {' '.join(merged)}")
         return
 
     proc = run([
@@ -201,24 +203,31 @@ def main() -> int:
     load_conf()
     log.info("Loaded /etc/auto-block.conf" if Path("/etc/auto-block.conf").is_file() else "No /etc/auto-block.conf - continuing with env vars")
 
-    dry_run = env_flag("DRY_RUN")
+    dry_run = env_flag("DRY_RUN", "1")
+    if not dry_run and not env_flag("SENTINEL_ALLOW_LIVE_BLOCK"):
+        log.warning("Live blocking disabled; explicit operator authorization is required.")
+        return 2
+    export_file = Path(os.environ.get("EXPORT_FILE", str(EXPORT_FILE)))
 
     aws_bin = which("aws") or ""
     az_bin = which("az") or ""
     gcloud_bin = which("gcloud") or ""
     log.info(f"CLI checks: aws={aws_bin or 'no'}, az={az_bin or 'no'}, gcloud={gcloud_bin or 'no'}")
 
-    if not EXPORT_FILE.is_file() or not os.access(EXPORT_FILE, os.R_OK):
+    if not export_file.is_file() or not os.access(export_file, os.R_OK):
         log.info(f"ERROR: export file not found or unreadable: {EXPORT_FILE}")
         return 1
 
-    for raw_line in EXPORT_FILE.read_text().splitlines():
+    for raw_line in export_file.read_text().splitlines():
         if not raw_line.strip():
             continue
         parts = raw_line.split("\t")
         ip = parts[0].strip()
         cloud = parts[1].strip() if len(parts) > 1 else ""
-        if not ip:
+        try:
+            ip = str(ipaddress.IPv4Address(ip))
+        except ValueError:
+            log.warning("Skipping invalid IPv4 address in export")
             continue
         log.info(f"Processing {ip} (seen_in={cloud})")
 
@@ -235,3 +244,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+

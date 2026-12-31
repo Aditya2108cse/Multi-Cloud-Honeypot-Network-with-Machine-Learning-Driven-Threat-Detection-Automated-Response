@@ -33,7 +33,7 @@ const StatCard = ({
           >
             {value}
           </motion.div>
-          <div className="flex items-center gap-1.5">
+          {Number.isFinite(change) && <div className="flex items-center gap-1.5">
             <motion.span
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
@@ -51,7 +51,7 @@ const StatCard = ({
             >
               {changeLabel}
             </motion.span>
-          </div>
+          </div>}
         </div>
         <motion.div
           initial={{ scale: 0, rotate: -90 }}

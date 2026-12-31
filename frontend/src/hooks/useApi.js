@@ -28,6 +28,9 @@ export function useApiData(fetchFn, deps = [], options = {}) {
 
   useEffect(() => {
     fetchData()
+    const refresh = () => fetchData()
+    window.addEventListener("sentinel-events-updated", refresh)
+    return () => window.removeEventListener("sentinel-events-updated", refresh)
   }, [fetchData])
 
   const refetch = useCallback(() => {
