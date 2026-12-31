@@ -104,6 +104,7 @@ export const api = {
   sensors: () => request('/sensors'),
   enrollSensor: (data) => request('/sensors', {method:'POST',body:data}),
   revokeSensor: (id) => request('/sensors/' + encodeURIComponent(id) + '/revoke', {method:'POST'}),
+  getIntelligence: () => request('/intelligence'),
   getDetections: (minutes=15) => request('/detections?minutes='+minutes),
   getEvents: () => request('/events'),
   getAudit: () => request('/audit'),
