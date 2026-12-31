@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from backend import workspace, security, detection, intelligence
+from backend import workspace, security, detection, intelligence, incidents
 
 app = FastAPI(title="SafeNet Sentinel API", version="1.2.0")
 app.add_middleware(
@@ -30,6 +30,7 @@ app.add_middleware(
 app.include_router(workspace.router)
 app.include_router(detection.router)
 app.include_router(intelligence.router)
+app.include_router(incidents.router)
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 CONFIG_FILE = Path("/etc/auto-block.conf")
 EXPORT_FILE = Path("/var/tmp/opencanary/opencanary_export.tsv")
