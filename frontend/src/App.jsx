@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import api, { setSession, setMode } from './services/api'
 import Login from './pages/Login'
 import Sensors from './pages/Sensors'
+import Detections from './pages/Detections'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import Layout from './components/Layout'
@@ -36,6 +37,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Layout user={user} onLogout={onLogout} />}>
             <Route index element={<Dashboard />} />
+            <Route path="detections" element={<Detections />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="correlated-threats" element={<CorrelatedThreats />} />
             <Route path="blocked-ips" element={<BlockedIPs />} />
