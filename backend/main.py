@@ -90,7 +90,7 @@ class ChartDataPoint(BaseModel):
 
 class LoginBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    username: str = Field(min_length=3, max_length=64)
+    username: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
 
 
@@ -99,6 +99,27 @@ def login(body: LoginBody, request: Request, response: Response):
     security.rate_limit(request, body.username)
     response.headers["Cache-Control"] = "no-store"
     return security.login(body.username, body.password)
+
+
+class AccountCodeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=254)
+    code: str = Field(min_length=32, max_length=100)
+    password: str = Field(min_length=12, max_length=256)
+
+
+@app.post("/api/auth/register")
+def register(body: AccountCodeBody, request: Request, response: Response):
+    security.rate_limit(request, body.username)
+    response.headers["Cache-Control"] = "no-store"
+    return security.redeem_account_code(body.username, "register", body.code, body.password)
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(body: AccountCodeBody, request: Request, response: Response):
+    security.rate_limit(request, body.username)
+    response.headers["Cache-Control"] = "no-store"
+    return security.redeem_account_code(body.username, "reset", body.code, body.password)
 
 
 @app.get("/api/auth/me")

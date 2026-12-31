@@ -53,3 +53,8 @@ python -m scripts.benchmark_detection
 - [Phase 5 UI](docs/phase-5-ui.md)
 - [Phase 6 incident review](docs/phase-6-response.md)
 - [Phase 7 deployment and verification](docs/phase-7-deployment.md)
+
+## Account recovery and email sign-in
+Existing accounts remain unchanged. The default setup creates the username `admin`, not an email address. If you forget the local admin password, stop the server and run `.venv/bin/python -m backend.manage reset-password admin` from the project directory using the same database. The password is replaced and all old sessions/codes revoked; events are retained.
+
+For browser recovery, run `.venv/bin/python -m backend.manage issue-code admin --purpose reset` then enter the single-use code with a new password in **Forgot password**. For authorized email enrollment use `.venv/bin/python -m backend.manage issue-code you@example.org --purpose register --role viewer` (choose admin only for an authorized administrator). Codes expire in 15 minutes and are hashed in storage. Email identifiers are case-insensitive; no SMTP service is configured, and email alone is not evidence of account ownership. Never share codes with untrusted people.

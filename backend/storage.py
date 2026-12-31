@@ -17,6 +17,9 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
         expires INTEGER NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS account_codes (
+        token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, purpose TEXT NOT NULL,
+        role TEXT, expires INTEGER NOT NULL, UNIQUE(username,purpose))""",
     """CREATE TABLE IF NOT EXISTS sensors (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
         mode TEXT NOT NULL CHECK(mode IN ('local','cloud')),
@@ -81,6 +84,7 @@ def db():
                     conn.execute(sql)
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (1,))
                 conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (2,))
+                conn.execute("INSERT INTO schema_meta(version) VALUES (?) ON CONFLICT(version) DO NOTHING", (3,))
                 raw.commit()
                 _initialized.add(key)
         yield conn
